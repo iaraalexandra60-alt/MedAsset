@@ -9,8 +9,9 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** documentation and local version control only.
-No application code, database scripts or tests exist yet.
+**Current stage:** documentation, local version control and local
+databases with a verified PDO connection. No application code,
+application tables or tests exist yet.
 
 ## Project documents
 
@@ -69,6 +70,85 @@ The ignore rules were verified with `git check-ignore`:
 
 Example files must contain fictional placeholder values only.
 
+### Local databases
+
+Verified on 2026-11-17 with PostgreSQL 18.7.
+
+| Environment | Database | Role | Private configuration |
+|---|---|---|---|
+| Development | `medasset_dev` | `medasset_app` | `config/local.php` |
+| Test | `medasset_test` | `medasset_test_app` | `config/local.test.php` |
+
+Setup files in [database/setup/](database/setup/):
+
+| File | Purpose |
+|---|---|
+| `create_local_databases.sql` | Creates missing roles and databases. Existing ones are preserved unchanged. |
+| `setup_local_databases.ps1` | Asks for the PostgreSQL superuser password (hidden input), generates random passwords for new roles, writes the private configuration files and runs the SQL script. |
+| `check_connection.php` | Verifies the PDO connection and the separation between environments. |
+
+#### 1. Create the roles, databases and private configuration
+
+Run from the project root in a **PowerShell** terminal. Type the
+command rather than pasting it if the prompt changes to `>>`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\database\setup\setup_local_databases.ps1
+```
+
+When prompted, type the PostgreSQL superuser password. Nothing is
+shown while typing. The script:
+
+- Reports which roles, databases and configuration files exist.
+- For each missing role, generates a random password and writes it
+  to the private configuration file created from the matching
+  example. If the configuration file already exists, its password
+  is reused. Passwords are never displayed.
+- Creates each role with `LOGIN` and without superuser,
+  database creation, role creation, replication or RLS bypass
+  privileges.
+- Creates each database with UTF-8 encoding, owned by its own role,
+  and revokes the default `PUBLIC` privileges, so only that role
+  (and superusers) can connect.
+
+Existing roles, databases and configuration files are not modified.
+If a role already exists without a configuration file, create the
+file manually from the example with that role's existing password.
+
+The script finishes with `Setup finished`.
+
+#### 2. Verify the PDO connection
+
+```powershell
+php database/setup/check_connection.php
+```
+
+Observed result: `All checks passed.` (exit code 0), with 12 checks:
+
+| Check | Development | Test |
+|---|---|---|
+| PDO connection | Passed | Passed |
+| Database actually used | `medasset_dev` | `medasset_test` |
+| User actually used | `medasset_app` | `medasset_test_app` |
+| No superuser or administrative role attributes | Passed | Passed |
+| Can create tables in schema `public` of its own database | Passed | Passed |
+| Connection to the other environment's database refused (no `CONNECT` privilege) | Passed | Passed |
+
+Database privileges observed after setup:
+
+| Database | Owner | Access control list |
+|---|---|---|
+| `medasset_dev` | `medasset_app` | `{medasset_app=CTc/medasset_app}` |
+| `medasset_test` | `medasset_test_app` | `{medasset_test_app=CTc/medasset_test_app}` |
+
+`CTc` means create, temporary tables and connect. No privileges are
+granted to `PUBLIC`.
+
+Known limitation: both roles can still connect to the default
+`postgres` maintenance database, because `PUBLIC` keeps its default
+`CONNECT` privilege there. That database holds no MedAsset data, and
+the setup does not change existing server resources.
+
 ## Pending work
 
 These items are not done yet. No instructions for them are given
@@ -76,9 +156,8 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Development database, test database and application database user | Not verified whether they exist; not created. |
-| PDO connection from PHP to each database | Not tested. |
-| Private configuration files (`config/local.php`, `config/local.test.php`) | Not created. |
+| Application tables and fictional demonstration data | Not created. |
+| Shared application database connection code (`src/data/`) | Not created. The setup check script is a standalone tool. |
 | `mbstring` PHP extension | Confirmed not loaded. Required by the project. |
 | PHPUnit (official PHAR, pinned version) | Not installed. Version and required extensions to be confirmed. |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |

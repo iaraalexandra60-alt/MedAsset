@@ -46,6 +46,7 @@ environment before selecting version-specific features.
 | views/ | PHP templates that display data and forms. |
 | config/ | Configuration loading and configuration examples. |
 | database/ | Versioned SQL scripts and fictional demonstration data. |
+| database/setup/ | Local role and database setup, and the PDO connection check. |
 | tests/ | Automated tests for logic, persistence and critical workflows. |
 | SPEC.md | Product scope, requirements and acceptance criteria. |
 | ARCHITECTURE.md | Technical organization and boundaries. |
@@ -255,7 +256,7 @@ checked yet.
 | README.md | Done (initial version) | Lists verified setup steps and pending work. |
 | Assignment 1 mockups | Confirmed absent from the project folder | Must be added before the manual comparison. |
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
-| Development database, test database and application user | Not verified | Check with `psql` before creating them. |
-| PDO connection from PHP to PostgreSQL | Not verified | Only the `pgsql` PDO driver is confirmed available. |
+| Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
+| PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
 | Extensions required by PHPUnit | Not verified | Check after selecting the PHPUnit version. |
 | FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. |

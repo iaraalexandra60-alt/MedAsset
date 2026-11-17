@@ -1,0 +1,261 @@
+# MedAsset - Architecture
+
+This document defines the planned architecture for the MVP.
+Functional requirements and acceptance criteria are defined in SPEC.md.
+
+## 1. Architectural approach
+
+MedAsset will be a single PHP web application with a layered structure.
+
+The application will separate:
+- Presentation and request handling.
+- Business rules and permissions.
+- Database access.
+
+PHP will generate the HTML pages on the server.
+The browser will display those pages and submit forms.
+
+The implementation should use small, readable functions and avoid
+unnecessary abstractions.
+
+## 2. Technology choices
+
+| Technology | Purpose |
+|---|---|
+| HTML | Page structure, forms and tables. |
+| CSS | Layout, visual consistency and responsive presentation. |
+| PHP | Request handling, authentication, validation and business rules. |
+| PostgreSQL | Persistent application data and relational constraints. |
+| PDO with the PostgreSQL driver | Database connections and parameterized SQL queries. |
+| PHP sessions | Maintain the authenticated user's session. |
+| JavaScript | Small interface enhancements when justified. |
+
+Core workflows must work through server-rendered pages and HTML forms.
+
+PHP and PostgreSQL versions must be checked against the FEUP
+environment before selecting version-specific features.
+
+## 3. Project structure
+
+| Path | Responsibility |
+|---|---|
+| public/index.php | Application entry point and explicit route selection. |
+| public/assets/ | CSS, images and any necessary JavaScript. |
+| src/ | Request handlers, authentication, validation and business rules. |
+| src/data/ | Shared PDO connection and database queries. |
+| views/ | PHP templates that display data and forms. |
+| config/ | Configuration loading and configuration examples. |
+| database/ | Versioned SQL scripts and fictional demonstration data. |
+| tests/ | Automated tests for logic, persistence and critical workflows. |
+| SPEC.md | Product scope, requirements and acceptance criteria. |
+| ARCHITECTURE.md | Technical organization and boundaries. |
+| CLAUDE.md | Project instructions for the coding agent. |
+| DECISIONS.md | Important decisions and their reasons. |
+| README.md | Verified setup, execution, testing and deployment instructions. |
+
+Routes must use an explicit allowlist.
+User input must never directly determine a PHP file to include.
+
+Templates must not contain SQL queries or implement workflow rules.
+Database access must use the shared connection configuration.
+
+## 4. Request handling
+
+GET requests display pages and retrieve information.
+POST requests perform actions that change application data.
+
+For each protected request, the application must:
+1. Check the authenticated session.
+2. Check the user's permissions and, when relevant, work order ownership.
+3. Validate submitted data on the server.
+4. Execute the required business operation.
+5. Display the result or a clear validation message.
+
+After a successful POST, redirect to a result or detail page.
+This reduces accidental form resubmission on refresh.
+Server-side checks must still prevent duplicate operations.
+
+The initial routing approach may use URLs such as
+index.php?page=inventory, without requiring URL rewriting.
+
+## 5. Data and workflow consistency
+
+PostgreSQL is the authoritative source for application data.
+
+The main entities are User, Equipment, FaultReport and WorkOrder.
+Their relationships and workflow rules must follow SPEC.md.
+
+Use primary keys, foreign keys, unique constraints and appropriate
+NOT NULL and CHECK constraints.
+
+Creating a fault report and its work order must be one transaction.
+Either both records are saved or neither is saved.
+
+The rule allowing only one pending work order per equipment must
+also hold for concurrent submissions. Checking availability only
+in the interface is insufficient.
+
+Equipment availability must be derived from pending work orders,
+using the definition in SPEC.md. It is not stored as a separate
+column.
+
+Work order completion and return-to-service approval are separate
+events. Approval records the manager and approval time without
+introducing a new work order status.
+
+### 5.1. Equipment locking procedure
+
+Every code path that creates a fault report and its work order
+must follow this procedure:
+
+1. Begin a transaction with the READ COMMITTED isolation level.
+2. Lock the equipment row with `SELECT ... FROM equipment
+   WHERE id = :id FOR UPDATE`.
+3. After the lock is obtained, query the pending work orders for
+   that equipment in a separate, later SQL statement.
+4. If a pending work order exists, roll back and reject the
+   submission. Neither record is created.
+5. Otherwise, insert the fault report and its linked work order,
+   then commit. Either both records are saved or neither is saved.
+
+The pending check must be a separate statement executed after the
+lock. In READ COMMITTED, each statement sees the data committed
+before that statement starts. A transaction that waited for the
+lock therefore sees the work order committed by the transaction
+that held it.
+
+Return-to-service approval follows the same lock:
+
+1. Begin a READ COMMITTED transaction.
+2. Lock the equipment row linked to the work order with
+   `SELECT ... FOR UPDATE`.
+3. In a later statement, confirm that the work order is
+   "Completed", has corrective actions and is not yet approved.
+4. Record the approving manager and approval timestamp, then commit.
+   Otherwise, roll back and preserve the existing outcome.
+
+Transactions that lock both equipment and work order rows lock the
+equipment row first. A consistent lock order prevents deadlocks.
+
+Other state transitions (assignment, start and completion) must
+check the expected current state in the same statement that
+changes it, so that repeated requests preserve the recorded
+outcome and timestamps.
+
+Generate identifiers and event timestamps on the server.
+Store timestamps consistently in UTC and display them using
+the Europe/Lisbon time zone.
+
+## 6. Authentication and security
+
+Use the predefined demonstration accounts described in SPEC.md.
+
+Store password hashes using password_hash and verify passwords
+using password_verify.
+
+Regenerate the session identifier after successful login.
+Logout must invalidate the authenticated session.
+
+Permissions must be enforced on the server for every protected
+operation, including requests submitted outside the interface.
+
+Use CSRF tokens for state-changing forms.
+Use parameterized SQL queries for submitted values.
+Escape dynamic values when inserting them into HTML.
+
+Keep database credentials outside publicly accessible folders
+and outside version control. Commit configuration examples
+containing placeholders only.
+
+Demonstration account passwords are not committed, either in plain
+text or as hashes of real passwords. README.md documents how to
+configure the demonstration accounts locally. Any example uses
+fictional placeholder values.
+
+Any added dependency must be justified and checked for known
+vulnerabilities.
+
+## 7. Testing
+
+Use:
+- Unit tests for calculations and isolated business rules.
+- Integration tests for database operations, permissions and transactions.
+- A small automated end-to-end test covering the main maintenance
+  workflow, with a separate user session for each role.
+- Manual interface checks, recorded separately from automated tests.
+
+Unit and integration tests use PHPUnit, run from the official PHAR
+distribution. The exact PHPUnit version is pinned, must be
+compatible with the local PHP version, and is recorded in
+README.md during installation. PHPUnit is a development tool only
+and is not deployed.
+
+The concurrency test for the equipment locking procedure uses
+independent database connections, so that one transaction holds
+the equipment lock while another attempts to create a report for
+the same equipment.
+
+Tests must cover the scenarios defined in SPEC.md.
+
+Database tests must use a separate test database with fictional data.
+They must not modify demonstration or deployed application records.
+
+Document the selected test tools and verified commands in README.md.
+Record actual test results and remaining failures.
+
+## 8. Development and deployment
+
+Develop and test locally using PHP and PostgreSQL.
+
+The local web server must serve the public directory.
+Opening PHP files directly from disk does not execute the application.
+
+For FEUP deployment:
+- Publish the contents of public under public_html/medasset.
+- Keep application source, templates and private configuration
+  outside public_html.
+- Configure the private application path and public base URL
+  for the hosting environment.
+- Confirm that PHP can access the required private application files.
+- Apply the database scripts to the intended FEUP database.
+- Disable public error display and use private error logging.
+- Verify the published URL and main workflows.
+
+Before implementation and deployment, confirm the available PHP
+version, PostgreSQL connection details, PDO PostgreSQL extension
+and hosting restrictions.
+
+Update this document if a confirmed hosting constraint requires
+an architectural change.
+
+## 9. Environment requirements
+
+The local environment must provide:
+- PHP with the `pdo_pgsql`, `session` and `mbstring` extensions.
+- The extensions required by the pinned PHPUnit version,
+  confirmed against its official requirements during installation.
+- A running PostgreSQL server.
+- A development database and a separate test database, accessed
+  by a dedicated application database user.
+- A tested PDO connection from PHP to each database.
+- A Git repository with a `.gitignore` that excludes private
+  configuration.
+
+## 10. Open items
+
+Status recorded on 2026-11-17. "Confirmed absent" means a query
+showed the resource missing. "Not verified" means it has not been
+checked yet.
+
+| Item | Status | Evidence or next check |
+|---|---|---|
+| `mbstring` extension | Confirmed absent | Not listed by `php -m`. |
+| PHPUnit PHAR | Confirmed absent | No test tooling in the project folder. Installation is a later step. |
+| Git repository and `.gitignore` | Done | Repository initialized on `main`. Ignore rules verified with `git check-ignore`. |
+| README.md | Done (initial version) | Lists verified setup steps and pending work. |
+| Assignment 1 mockups | Confirmed absent from the project folder | Must be added before the manual comparison. |
+| `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
+| Development database, test database and application user | Not verified | Check with `psql` before creating them. |
+| PDO connection from PHP to PostgreSQL | Not verified | Only the `pgsql` PDO driver is confirmed available. |
+| Extensions required by PHPUnit | Not verified | Check after selecting the PHPUnit version. |
+| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. |

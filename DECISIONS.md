@@ -1,0 +1,372 @@
+# MedAsset - Decisions
+
+Each decision uses the same structure: date, status, context,
+decision, rationale and consequences.
+
+## D001 — Explicit intervention start
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+A technician may begin an intervention some time after
+a manager assigns the work order.
+
+### Decision
+
+Use separate "Assigned" and "In progress" states.
+The assigned technician explicitly starts the intervention
+using the "Start intervention" action.
+
+### Rationale
+
+Assignment and the actual start of work are different moments.
+Recording them separately shows whether maintenance has begun.
+
+### Consequences
+
+The application records assignment and intervention start
+as separate events.
+
+The technician interface requires a "Start intervention" button.
+The dashboard can count work orders where the intervention
+has actually started.
+
+## D002 — One pending work order per equipment
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+A fault report makes equipment unavailable until maintenance
+is completed and return to service is approved.
+
+### Decision
+
+Allow at most one pending work order per piece of equipment.
+A completed work order awaiting approval still counts as pending.
+
+Additional problems discovered during the intervention are
+documented in the same work order.
+
+### Rationale
+
+One pending work order per equipment avoids duplicate reports for
+the same malfunction and keeps a single traceable maintenance record.
+
+### Consequences
+
+The application prevents new fault reports while equipment
+has a pending work order.
+
+Approval makes the equipment available and allows future reports,
+while preserving the maintenance history.
+
+The application must enforce this rule for repeated and
+simultaneous submissions. D009 defines how.
+
+## D003 — PHP and PostgreSQL technology stack
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The MVP requires interactive pages, authentication, server-side
+validation and persistent relational data.
+
+The technology choices should remain aligned with the course
+materials and the intended FEUP hosting environment.
+
+### Decision
+
+Use:
+- HTML and CSS for the interface.
+- PHP for server-side processing.
+- PostgreSQL for persistent data.
+- PDO with the PostgreSQL driver for database access.
+- PHP sessions for authentication.
+- JavaScript for small interface enhancements when justified.
+
+### Rationale
+
+These technologies follow the approach presented in the classes
+and support the workflows required by the MVP.
+
+They allow the implementation to connect interface forms,
+application rules and relational data in a way the developer
+can understand and explain.
+
+### Consequences
+
+Local development requires a working PHP and PostgreSQL setup.
+
+The available PHP version, PDO PostgreSQL extension and database
+connection details must be verified for the FEUP environment.
+
+Database tests require a separate test database.
+
+## D004 — Single application with a layered architecture
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+MedAsset has a limited MVP scope, but its interface, maintenance
+rules and database operations need clear organization.
+
+The developer must be able to locate, understand and test
+each part of the implementation.
+
+### Decision
+
+Build one server-rendered PHP application with separate
+responsibilities for:
+- Presentation and request handling.
+- Business rules and permissions.
+- Database access.
+
+Use the folder structure defined in ARCHITECTURE.md.
+
+### Rationale
+
+A layered architecture is appropriate for the size of the MVP
+and is one of the approaches presented in the course materials.
+
+Separating responsibilities makes business rules easier to
+review and test, while keeping the application manageable
+as a single project.
+
+### Consequences
+
+Some features will require coordinated changes across several
+small files.
+
+The separation between layers must be maintained throughout
+development.
+
+Templates display information, application logic applies the
+workflow rules, and the data layer executes database queries.
+
+## D005 — Fault reporting restricted to Healthcare Professionals
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The user stories assign fault reporting to Healthcare
+Professionals, but the documents did not state whether managers
+or technicians could also submit reports.
+
+### Decision
+
+Only Healthcare Professionals can submit fault reports.
+SPEC.md section 8.3 defines an explicit permission matrix for all
+roles and operations.
+
+### Rationale
+
+Fault reports come from the point of care. A single reporting role
+keeps the workflow and its permission checks simple and testable.
+The matrix makes every permission explicit for implementation
+and review.
+
+### Consequences
+
+The server rejects fault reports from managers and technicians.
+The "Report fault" action is shown only to Healthcare Professionals.
+Tests cover rejected reports from the other roles.
+
+## D006 — No work order reassignment in the MVP
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The relationships section suggested that a work order could change
+technician over time, while the lifecycle defined assignment only
+from "Open" to "Assigned".
+
+### Decision
+
+Assignment occurs only from "Open" to "Assigned".
+Reassignment is outside the MVP scope.
+
+### Rationale
+
+A single assignment keeps the lifecycle linear, avoids a history of
+assignment changes and keeps work order ownership unambiguous.
+
+### Consequences
+
+Each work order records one assigned technician, one assigning
+manager and one assignment timestamp.
+Attempts to assign a work order that is not "Open" are rejected.
+
+## D007 — Corrective actions saved together with completion
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The interface description separated entering corrective actions
+from completing the work order, without stating whether partial
+text could be saved.
+
+### Decision
+
+While the work order is "In progress", the assigned technician
+enters the corrective actions. The text and the completion are
+saved together when the technician selects "Complete work order".
+There is no draft saving. Validation errors preserve the entered
+text.
+
+Additional problems discovered during the intervention are
+described in the corrective actions record. This refines D002.
+The MVP does not add comments or additional reports.
+
+### Rationale
+
+A single submission keeps completion atomic: a completed work order
+always has corrective actions, and an "In progress" order never has
+a partial record. It also avoids an extra comment workflow.
+
+### Consequences
+
+The completion form posts the corrective actions and the completion
+request in one operation.
+Text entered but not submitted is not stored.
+A rejected completion leaves the work order "In progress".
+
+## D008 — Any manager can approve return to service
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The documents did not state whether approval was restricted to the
+manager who assigned the work order.
+
+### Decision
+
+Any Clinical Engineering Manager can approve a completed work order,
+regardless of who assigned it. The other approval conditions remain
+unchanged.
+
+### Rationale
+
+Approval should not be blocked when the assigning manager is
+unavailable. The approval record still identifies the responsible
+manager.
+
+### Consequences
+
+The permission check for approval verifies the role, not the
+assigning manager.
+Tests include approval by a manager who did not assign the order.
+
+## D009 — Equipment row lock for pending work order consistency
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+D002 requires at most one pending work order per equipment, even
+for simultaneous submissions. The pending status depends on work
+order data, so a single-table unique constraint cannot express it.
+
+### Decision
+
+Every work order creation path runs in a READ COMMITTED transaction,
+locks the equipment row with `SELECT ... FOR UPDATE`, then checks the
+pending work orders in a later SQL statement. It creates the fault
+report and work order together, or rejects the submission without
+creating either.
+
+Return-to-service approval locks the same equipment row before
+recording the approval.
+
+ARCHITECTURE.md section 5.1 defines the full procedure.
+
+### Rationale
+
+The row lock makes concurrent submissions for the same equipment
+run one after another. In READ COMMITTED, the later statement sees
+work orders committed by the transaction that held the lock.
+The approach uses standard PostgreSQL features and keeps the schema
+normalised.
+
+### Consequences
+
+All creation paths must reuse the same data layer function.
+Submissions for the same equipment wait briefly for each other.
+A concurrency test with independent database connections is required.
+
+## D010 — PHPUnit from the official PHAR
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The verification plan requires unit, integration and end-to-end
+tests, but no test tool had been selected.
+
+### Decision
+
+Use PHPUnit from its official PHAR distribution, with a pinned
+version compatible with the local PHP version, for unit and
+integration tests.
+
+Keep the automated end-to-end test of the complete workflow with
+separate user sessions, and the manual interface checks.
+
+Record `mbstring` and the other required extensions as setup
+requirements. Installation is a later step.
+
+### Rationale
+
+PHPUnit is the standard PHP test framework. The PHAR avoids adding
+Composer as a project dependency, and a pinned version keeps test
+results reproducible.
+
+### Consequences
+
+README.md must record the PHPUnit version and verified test
+commands after installation.
+The required PHP extensions must be checked before running tests.
+PHPUnit is not deployed to FEUP.
+
+## D011 — Demonstration credentials kept out of version control
+
+- Date: 2026-11-17
+- Status: Accepted
+
+### Context
+
+The MVP uses preconfigured demonstration accounts, and the project
+rules forbid exposing credentials in source control.
+
+### Decision
+
+README.md documents how to configure the demonstration accounts
+locally. Real passwords and database credentials stay out of Git.
+Any example uses fictional placeholder values.
+
+### Rationale
+
+Keeping real credentials out of the repository prevents accidental
+disclosure while still allowing the setup to be reproduced.
+
+### Consequences
+
+Private configuration files must be excluded by `.gitignore`.
+The demonstration account setup requires a local configuration step.

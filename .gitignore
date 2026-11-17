@@ -1,0 +1,26 @@
+# Private configuration (real credentials, never committed).
+# Reserved names: config/local.php and config/local.test.php.
+config/local*.php
+# Configuration examples with fictional values remain versioned.
+!config/local*.example.php
+
+# Environment files with local values.
+.env
+.env.*
+!.env.example
+
+# Logs.
+*.log
+logs/
+
+# Test caches.
+.phpunit.cache/
+.phpunit.result.cache
+
+# Downloaded PHAR binaries (for example, PHPUnit).
+*.phar
+
+# Operating system files.
+Thumbs.db
+desktop.ini
+.DS_Store

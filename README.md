@@ -9,9 +9,9 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** documentation, local version control and local
-databases with a verified PDO connection. No application code,
-application tables or tests exist yet.
+**Current stage:** documentation, local version control, local
+databases with a verified PDO connection, and PHPUnit installed.
+No application code, application tables or tests exist yet.
 
 ## Project documents
 
@@ -34,10 +34,14 @@ Recorded on 2026-11-17 on Windows 11.
 | PHP version | `php -v` | PHP 8.5.12 (CLI, NTS, x64) |
 | PHP configuration file | `php --ini` | `C:\tools\php\php.ini` loaded |
 | PDO PostgreSQL driver | `php -r "print_r(PDO::getAvailableDrivers());"` | `pgsql` listed |
+| mbstring extension | `php -r "var_dump(extension_loaded('mbstring'));"` | `bool(true)` (enabled on 2026-11-18, see below) |
 | PostgreSQL service | `Get-Service *postgres*` (PowerShell) | `postgresql-x64-18` running |
 | PostgreSQL port | `Test-NetConnection 127.0.0.1 -Port 5432` (PowerShell) | Port accepts connections |
 | psql client | `& "C:\Program Files\PostgreSQL\18\bin\psql.exe" --version` | psql 18.7 |
 | Git | `git --version` | git 2.56.1.windows.1 |
+
+The `php -r` checks were verified in Git Bash. Windows PowerShell 5.1
+can alter the inner quotes of `php -r` commands.
 
 The developer also verified a local `psql` connection to the
 PostgreSQL server. The agent did not re-run that check.
@@ -63,7 +67,7 @@ The ignore rules were verified with `git check-ignore`:
 | `.env`, `.env.*` | Ignored |
 | `*.log`, `logs/` | Ignored |
 | `.phpunit.cache/`, `.phpunit.result.cache` | Ignored |
-| `*.phar` (for example, `tools/phpunit.phar`) | Ignored |
+| `*.phar`, `*.phar.asc` (for example, `tools/phpunit.phar` and its signature) | Ignored |
 | `config/local.example.php` | Eligible for version control |
 | `config/local.test.example.php` | Eligible for version control |
 | `.env.example` | Eligible for version control |
@@ -149,6 +153,67 @@ Known limitation: both roles can still connect to the default
 `CONNECT` privilege there. That database holds no MedAsset data, and
 the setup does not change existing server resources.
 
+### PHP mbstring extension
+
+Verified on 2026-11-18. PHPUnit requires `mbstring`, and the project
+uses it for text validation.
+
+1. Back up the loaded `php.ini` (shown by `php --ini`) without
+   overwriting earlier copies. Here: `C:\tools\php\php.ini` was
+   copied to `C:\tools\php\php.ini.bak-2026-11-18`.
+2. Change `;extension=mbstring` to `extension=mbstring`.
+3. Check: `php -r "var_dump(extension_loaded('mbstring'));"` prints
+   `bool(true)`.
+
+Observed result: the only difference from the backup is that line.
+
+### Test tool: PHPUnit
+
+Verified on 2026-11-18.
+
+| Item | Value |
+|---|---|
+| Version (pinned) | PHPUnit 13.4.7 |
+| Source | `https://phar.phpunit.de/phpunit-13.4.7.phar` and `.phar.asc` (official PHAR distribution) |
+| Requirements | PHP >= 8.4.1; extensions `dom`, `filter`, `json`, `libxml`, `mbstring`, `xmlwriter` (from `composer.json` at tag 13.4.7). All loaded locally. |
+| Local path | `tools/phpunit.phar` (ignored by Git) |
+| Signing key | `D840 6D0D 8294 7747 2937 7831 4AA3 9408 6372 C20A` (Sebastian Bergmann). The official PHPUnit 13.4 documentation lists key ID `0x4AA394086372C20A`. |
+| SHA-256 of `phpunit.phar` | `da5986f40f1408a175421587fdbf9339713b29cf7c9abeef395ee0f78ebc1a49` |
+
+#### 1. Download
+
+From the project root (Git Bash):
+
+```bash
+mkdir -p tools
+curl -sSfL -o tools/phpunit.phar https://phar.phpunit.de/phpunit-13.4.7.phar
+curl -sSfL -o tools/phpunit.phar.asc https://phar.phpunit.de/phpunit-13.4.7.phar.asc
+```
+
+#### 2. Verify authenticity
+
+GnuPG is included with Git for Windows (Git Bash).
+
+```bash
+gpg --keyserver hkps://keys.openpgp.org --recv-keys D8406D0D82947747293778314AA394086372C20A
+gpg --verify tools/phpunit.phar.asc tools/phpunit.phar
+sha256sum tools/phpunit.phar
+```
+
+Observed result: `Good signature from "Sebastian Bergmann
+<sb@sebastian-bergmann.de>"`, primary key fingerprint as above, and
+the SHA-256 shown in the table. GnuPG also warns that the key is not
+certified with a trusted signature. This is expected: the key was
+matched to the key ID published in the official documentation.
+
+#### 3. Check the installation
+
+```bash
+php tools/phpunit.phar --version
+```
+
+Observed result: `PHPUnit 13.4.7 by Sebastian Bergmann and contributors.`
+
 ## Pending work
 
 These items are not done yet. No instructions for them are given
@@ -158,8 +223,7 @@ here until they are executed and verified.
 |---|---|
 | Application tables and fictional demonstration data | Not created. |
 | Shared application database connection code (`src/data/`) | Not created. The setup check script is a standalone tool. |
-| `mbstring` PHP extension | Confirmed not loaded. Required by the project. |
-| PHPUnit (official PHAR, pinned version) | Not installed. Version and required extensions to be confirmed. |
+| PHPUnit configuration (`phpunit.xml`) and first tests | Not created. |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Running the tests | Not available yet. |

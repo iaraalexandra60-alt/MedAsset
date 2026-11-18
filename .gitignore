@@ -17,8 +17,11 @@ logs/
 .phpunit.cache/
 .phpunit.result.cache
 
-# Downloaded PHAR binaries (for example, PHPUnit).
+# Downloaded PHAR binaries and their signatures (for example,
+# tools/phpunit.phar and tools/phpunit.phar.asc). README.md records
+# the pinned version, download source and SHA-256.
 *.phar
+*.phar.asc
 
 # Operating system files.
 Thumbs.db

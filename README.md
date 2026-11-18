@@ -9,10 +9,9 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** documentation, local version control, local
-databases, PHPUnit, the shared PDO connection code, and the database
-schema applied to the test database with constraint tests.
-No application features, screens or demonstration data exist yet.
+**Current stage:** local setup, database schema (test database only)
+and the fault report submission operation with its tests.
+No screens, authentication or demonstration data exist yet.
 
 ## Project documents
 
@@ -269,31 +268,55 @@ php tools/phpunit.phar --testsuite Unit         # no database needed
 php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php and the test schema
 ```
 
-### Current results: infrastructure and schema constraint tests only
+### Current results
 
-These tests check the test setup, the database connection and the
-constraints that the database itself enforces. They do not cover any
-MedAsset feature: roles, permissions, transitions and the
-one-pending-work-order rule are applied by application code that does
-not exist yet. The feature tests T01–T08 defined in SPEC.md
-section 10.1 are still to be written.
+Observed result of `php tools/phpunit.phar` (2026-11-18, Git Bash):
+`OK (88 tests, 337 assertions)`, exit code 0.
 
-Observed result of `php tools/phpunit.phar` (2026-11-18):
-`OK (63 tests, 225 assertions)`, exit code 0.
+The only implemented feature is fault report submission, without
+screens. The other tests check infrastructure and database
+constraints.
 
 | Test | Type | What it checks |
 |---|---|---|
 | `Unit/TestDatabaseGuardTest` (4 tests) | Infrastructure | Accepts the test configuration; rejects `medasset_dev` and the development user; the rejection message contains no password. No connection is opened. |
 | `Integration/DatabaseConnectionTest` (5 tests) | Infrastructure | A simple query runs; the database actually used is `medasset_test`; the user is `medasset_test_app`; the session uses UTC and is read-only; a failed connection does not expose the password or user in its message. |
 | `Integration/SchemaConstraintsTest` (54 tests) | Schema constraints | Accepts the four states, including completed with and without approval. Rejects missing foreign keys, a second work order for one report, duplicate username and equipment code, missing required fields, unknown roles and states, incomplete assignment and approval, corrective actions or completion data before completion, empty or whitespace-only text, and timestamps in the wrong order. Each rejection is checked by SQLSTATE and constraint name. |
+| `Integration/FaultReportSubmissionTest` (24 tests) | Feature: fault report submission | Valid submission creates exactly one linked report and "open" work order; non-ASCII text accepted; unknown user, manager and technician rejected; missing equipment rejected; empty, whitespace-only, Unicode-whitespace and invalid UTF-8 descriptions rejected; each pending state (open, assigned, in progress, completed awaiting approval) blocks a new report; an approved work order allows a new report and stays unchanged; a repeated submission is rejected; a simulated work order failure leaves no orphan report. |
+| `Integration/FaultReportConcurrencyTest` (1 test) | Feature: concurrent submission | Two submissions in separate processes and connections, with overlapping transactions on the same equipment: exactly one creates the report and work order, the other is rejected as "equipment unavailable". |
 
 `DatabaseConnectionTest` does not create, delete or change data. It
 sets its own session to `default_transaction_read_only = on`. The
 shared application connection is not read-only.
 
 `SchemaConstraintsTest` creates temporary fictional rows inside a
-transaction that is rolled back after each test. After a full run,
-all four tables contained 0 rows.
+transaction that is rolled back after each test.
+`FaultReportSubmissionTest` and `FaultReportConcurrencyTest` create
+rows with unique suffixes and delete exactly those rows afterwards.
+After a full run, all four tables contained 0 rows, with no temporary
+triggers, functions or worker sessions left.
+
+Additional checks performed on 2026-11-18:
+
+| Check | Observed result |
+|---|---|
+| Concurrency test repeated 10 times | Passed 10/10. |
+| Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
+
+### Requirement coverage
+
+| Requirement | Module | Tests | Status |
+|---|---|---|---|
+| AC1.1 Equipment and description required | `src/fault_reports.php`, `src/validation.php` | `FaultReportSubmissionTest` | Covered (operation level) |
+| AC1.2 Report ID and timestamp generated | `src/data/fault_reports.php` | `FaultReportSubmissionTest` | Covered |
+| AC1.3 Report visible to managers | — | — | Pending (needs work order listing) |
+| AC1.4 Only when available; repeated and simultaneous submissions create at most one report and work order; clear explanation | `src/data/fault_reports.php` (D009), `src/fault_reports.php` | `FaultReportSubmissionTest`, `FaultReportConcurrencyTest` | Covered at operation level; the interface message is pending |
+| AC1.5 Only Healthcare Professionals submit | `src/fault_reports.php` | `FaultReportSubmissionTest` | Covered (operation level; sessions pending) |
+| Section 9.2 Report and work order saved together | `src/data/fault_reports.php` | `FaultReportSubmissionTest` (simulated failure) | Covered |
+| T01 | | | Partly covered: creation, IDs and timestamp, invalid input. Visibility to managers pending. |
+| T02 | | | Covered for the submission operation: all pending states, approved history, repeated and simultaneous submissions. |
+| T06 | | | **Not complete.** Only the permission cases of fault submission are tested. Authentication, other operations, other technicians, transitions and repeated actions are pending. |
+| T03, T04, T05, T07, T08 | | | Not implemented. |
 
 ## Pending work
 
@@ -304,8 +327,10 @@ here until they are executed and verified.
 |---|---|
 | Database schema on `medasset_dev` | Not applied. |
 | Fictional demonstration data | Not created. |
-| Application features (data layer operations, business rules, screens) | Not implemented. |
-| Feature tests T01–T08 (SPEC.md section 10.1) | Not written. |
+| Application features other than fault submission (assignment, start, completion, approval, listings, dashboard) | Not implemented. |
+| Screens, authentication and sessions | Not implemented. Fault submission currently receives the user identity from the caller (tests). |
+| Error logging for failed database operations | Not implemented. Failures return a generic message only. |
+| Feature tests T03–T08 and the pending parts of T01 and T06 | Not written (see Requirement coverage). |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Assignment 1 mockups | Not included in the project folder. |

@@ -1,11 +1,12 @@
 <?php
 
 /*
- * PHPUnit bootstrap: loads the shared code used by the tests.
+ * PHPUnit bootstrap: loads the application code and the test helpers.
  * The project has no Composer autoloader, so files are required here.
  */
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../src/data/database.php';
+require_once __DIR__ . '/../src/bootstrap.php';
 require_once __DIR__ . '/Support/test_database.php';
+require_once __DIR__ . '/Support/TestData.php';

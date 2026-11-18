@@ -235,7 +235,17 @@ and is not deployed.
 The concurrency test for the equipment locking procedure uses
 independent database connections, so that one transaction holds
 the equipment lock while another attempts to create a report for
-the same equipment.
+the same equipment. It runs two submissions in separate PHP processes
+(`tests/Support/concurrent_submission_worker.php`). A third "gate"
+connection holds the equipment lock until PostgreSQL reports both
+submissions waiting on it (`pg_stat_activity`), then releases it.
+Waits are bounded by time limits and database lock and statement
+timeouts; no arbitrary sleeps are used.
+
+Tests that call operations managing their own transactions cannot be
+rolled back as a whole. They create fictional rows with unique
+suffixes (`tests/Support/TestData.php`) and delete exactly those rows
+afterwards, including when the test fails.
 
 Tests must cover the scenarios defined in SPEC.md.
 

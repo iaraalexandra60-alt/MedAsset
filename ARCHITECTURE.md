@@ -146,6 +146,14 @@ check the expected current state in the same statement that
 changes it, so that repeated requests preserve the recorded
 outcome and timestamps.
 
+Assignment is implemented as one `UPDATE` restricted to
+`state = 'open' AND assigned_at IS NULL` and to a fault report whose
+`submitted_at` is not later than `now()`. A concurrent attempt waits
+for the row lock; PostgreSQL then re-checks the condition on the
+updated row and updates nothing. Assignment locks only the work order
+row, never the equipment row, so it cannot deadlock with transactions
+that follow the equipment-first lock order.
+
 Generate identifiers and event timestamps on the server.
 Store timestamps consistently in UTC and display them using
 the Europe/Lisbon time zone.
@@ -235,10 +243,12 @@ and is not deployed.
 The concurrency test for the equipment locking procedure uses
 independent database connections, so that one transaction holds
 the equipment lock while another attempts to create a report for
-the same equipment. It runs two submissions in separate PHP processes
-(`tests/Support/concurrent_submission_worker.php`). A third "gate"
-connection holds the equipment lock until PostgreSQL reports both
-submissions waiting on it (`pg_stat_activity`), then releases it.
+the same equipment. Concurrency tests run two operations in separate
+PHP processes (`tests/Support/ConcurrentWorkers.php` and
+`tests/Support/concurrent_worker.php`). A third "gate" connection
+holds the relevant row lock (equipment for submissions, work order for
+assignments) until PostgreSQL reports both operations waiting on it
+(`pg_stat_activity`), then releases it.
 Waits are bounded by time limits and database lock and statement
 timeouts; no arbitrary sleeps are used.
 

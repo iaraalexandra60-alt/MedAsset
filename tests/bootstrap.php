@@ -10,3 +10,4 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/bootstrap.php';
 require_once __DIR__ . '/Support/test_database.php';
 require_once __DIR__ . '/Support/TestData.php';
+require_once __DIR__ . '/Support/ConcurrentWorkers.php';

@@ -9,8 +9,9 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** local setup, database schema (test database only)
-and the fault report submission operation with its tests.
+**Current stage:** local setup, database schema (test database only),
+and the fault report submission and work order assignment operations
+with their tests.
 No screens, authentication or demonstration data exist yet.
 
 ## Project documents
@@ -271,11 +272,11 @@ php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-18, Git Bash):
-`OK (88 tests, 337 assertions)`, exit code 0.
+`OK (104 tests, 397 assertions)`, exit code 0.
 
-The only implemented feature is fault report submission, without
-screens. The other tests check infrastructure and database
-constraints.
+The implemented features are fault report submission and work order
+assignment, without screens. The other tests check infrastructure and
+database constraints.
 
 | Test | Type | What it checks |
 |---|---|---|
@@ -284,6 +285,8 @@ constraints.
 | `Integration/SchemaConstraintsTest` (54 tests) | Schema constraints | Accepts the four states, including completed with and without approval. Rejects missing foreign keys, a second work order for one report, duplicate username and equipment code, missing required fields, unknown roles and states, incomplete assignment and approval, corrective actions or completion data before completion, empty or whitespace-only text, and timestamps in the wrong order. Each rejection is checked by SQLSTATE and constraint name. |
 | `Integration/FaultReportSubmissionTest` (24 tests) | Feature: fault report submission | Valid submission creates exactly one linked report and "open" work order; non-ASCII text accepted; unknown user, manager and technician rejected; missing equipment rejected; empty, whitespace-only, Unicode-whitespace and invalid UTF-8 descriptions rejected; each pending state (open, assigned, in progress, completed awaiting approval) blocks a new report; an approved work order allows a new report and stays unchanged; a repeated submission is rejected; a simulated work order failure leaves no orphan report. |
 | `Integration/FaultReportConcurrencyTest` (1 test) | Feature: concurrent submission | Two submissions in separate processes and connections, with overlapping transactions on the same equipment: exactly one creates the report and work order, the other is rejected as "equipment unavailable". |
+| `Integration/WorkOrderAssignmentTest` (15 tests) | Feature: work order assignment | Valid assignment records technician, manager, timestamp and "assigned" state together, with the timestamp not earlier than the report; the order appears in the technician's assigned work orders; unknown user, healthcare professional and technician rejected as assigning user; unknown user, healthcare professional and manager rejected as assignee; missing work order rejected; assigned, in progress, completed and approved orders rejected; repeated request and reassignment attempt keep the original assignment; assignment earlier than the report rejected. Every rejection leaves the work order unchanged. |
+| `Integration/WorkOrderAssignmentConcurrencyTest` (1 test) | Feature: concurrent assignment | Two managers assign the same open work order to different technicians from separate processes and connections: exactly one succeeds, the other is rejected as "invalid state", and the stored technician, manager and timestamp all belong to the winner. |
 
 `DatabaseConnectionTest` does not create, delete or change data. It
 sets its own session to `default_transaction_read_only = on`. The
@@ -291,8 +294,9 @@ shared application connection is not read-only.
 
 `SchemaConstraintsTest` creates temporary fictional rows inside a
 transaction that is rolled back after each test.
-`FaultReportSubmissionTest` and `FaultReportConcurrencyTest` create
-rows with unique suffixes and delete exactly those rows afterwards.
+The fault report and assignment tests create rows with unique
+suffixes and delete exactly those rows afterwards; concurrency tests
+also terminate their worker processes.
 After a full run, all four tables contained 0 rows, with no temporary
 triggers, functions or worker sessions left.
 
@@ -300,7 +304,9 @@ Additional checks performed on 2026-11-18:
 
 | Check | Observed result |
 |---|---|
-| Concurrency test repeated 10 times | Passed 10/10. |
+| Submission concurrency test repeated 10 times | Passed 10/10. |
+| Both concurrency tests repeated 10 times (after the assignment was added) | Passed 10/10. |
+| Negative control: assignment `UPDATE` temporarily allowed on "assigned" orders in `src/data/work_orders.php`, then restored | 3 tests failed as expected (the concurrency test showed both assignments succeeding, the second overwriting the first). |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -315,8 +321,13 @@ Additional checks performed on 2026-11-18:
 | Section 9.2 Report and work order saved together | `src/data/fault_reports.php` | `FaultReportSubmissionTest` (simulated failure) | Covered |
 | T01 | | | Partly covered: creation, IDs and timestamp, invalid input. Visibility to managers pending. |
 | T02 | | | Covered for the submission operation: all pending states, approved history, repeated and simultaneous submissions. |
-| T06 | | | **Not complete.** Only the permission cases of fault submission are tested. Authentication, other operations, other technicians, transitions and repeated actions are pending. |
-| T03, T04, T05, T07, T08 | | | Not implemented. |
+| AC2.1 Only managers assign, only "open" orders | `src/work_orders.php`, `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered (operation level; sessions pending) |
+| AC2.2 Order appears in the technician's task list | `src/data/work_orders.php` | `WorkOrderAssignmentTest` (stored technician queried) | Data covered; the task list query and screen are pending |
+| AC2.3 Technician and assignment timestamp recorded | `src/data/work_orders.php` | `WorkOrderAssignmentTest` | Covered |
+| Section 5.3 / D006 No reassignment; repeated requests keep the original | `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered |
+| T03 | | | Covered for the assignment operation, including concurrent attempts. The technician task list screen is pending. |
+| T06 | | | **Not complete.** Only the permission cases of fault submission and work order assignment are tested. Authentication, start, completion, approval, actions by another technician and the remaining transitions are pending. The permission matrix (SPEC.md section 8.3) is not fully covered. |
+| T04, T05, T07, T08 | | | Not implemented. |
 
 ## Pending work
 
@@ -327,10 +338,10 @@ here until they are executed and verified.
 |---|---|
 | Database schema on `medasset_dev` | Not applied. |
 | Fictional demonstration data | Not created. |
-| Application features other than fault submission (assignment, start, completion, approval, listings, dashboard) | Not implemented. |
+| Application features other than fault submission and assignment (start, completion, approval, listings, dashboard) | Not implemented. |
 | Screens, authentication and sessions | Not implemented. Fault submission currently receives the user identity from the caller (tests). |
 | Error logging for failed database operations | Not implemented. Failures return a generic message only. |
-| Feature tests T03–T08 and the pending parts of T01 and T06 | Not written (see Requirement coverage). |
+| Feature tests T04, T05, T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Assignment 1 mockups | Not included in the project folder. |

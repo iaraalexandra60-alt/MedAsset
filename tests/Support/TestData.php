@@ -73,14 +73,18 @@ final class TestData
      * Inserts an existing report and work order directly, to set up a
      * work order in a given state. Not used to test the submission itself.
      */
-    public function createReportWithWorkOrder(int $equipmentId, int $reporterId, array $workOrderColumns): array
-    {
+    public function createReportWithWorkOrder(
+        int $equipmentId,
+        int $reporterId,
+        array $workOrderColumns,
+        string $submittedAt = '2026-11-18 08:00:00+00'
+    ): array {
         $report = $this->pdo->prepare(
             "INSERT INTO fault_reports (equipment_id, reported_by_user_id, description, submitted_at)
-             VALUES (:equipment_id, :user_id, 'Fictional earlier fault.', '2026-11-18 08:00:00+00')
+             VALUES (:equipment_id, :user_id, 'Fictional earlier fault.', :submitted_at)
              RETURNING id"
         );
-        $report->execute(['equipment_id' => $equipmentId, 'user_id' => $reporterId]);
+        $report->execute(['equipment_id' => $equipmentId, 'user_id' => $reporterId, 'submitted_at' => $submittedAt]);
         $reportId = (int) $report->fetchColumn();
 
         $columns = ['fault_report_id' => $reportId] + $workOrderColumns;
@@ -120,6 +124,24 @@ final class TestData
             'completed' => $completed,
             'approved' => ['approved_by_manager_id' => $managerId, 'approved_at' => self::APPROVED_AT] + $completed,
         };
+    }
+
+    /** @return array<string, mixed> The full work order row. */
+    public function workOrder(int $workOrderId): array
+    {
+        $statement = $this->pdo->prepare('SELECT * FROM work_orders WHERE id = :id');
+        $statement->execute(['id' => $workOrderId]);
+
+        return $statement->fetch();
+    }
+
+    /** @return string The report's submitted_at as stored. */
+    public function reportSubmittedAt(int $faultReportId): string
+    {
+        $statement = $this->pdo->prepare('SELECT submitted_at FROM fault_reports WHERE id = :id');
+        $statement->execute(['id' => $faultReportId]);
+
+        return $statement->fetchColumn();
     }
 
     /** @return list<array<string, mixed>> Reports of the equipment, oldest first. */

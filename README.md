@@ -10,9 +10,9 @@ It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
 **Current stage:** documentation, local version control, local
-databases, PHPUnit, the shared PDO connection code and its
-infrastructure tests. No application features or application tables
-exist yet.
+databases, PHPUnit, the shared PDO connection code, and the database
+schema applied to the test database with constraint tests.
+No application features, screens or demonstration data exist yet.
 
 ## Project documents
 
@@ -215,6 +215,35 @@ php tools/phpunit.phar --version
 
 Observed result: `PHPUnit 13.4.7 by Sebastian Bergmann and contributors.`
 
+## Database schema
+
+The schema is defined in [database/schema.sql](database/schema.sql)
+(tables `users`, `equipment`, `fault_reports`, `work_orders`).
+See ARCHITECTURE.md section 5.2 and DECISIONS.md D012.
+
+Applied to the **test database only** (`medasset_test`). It is not
+yet applied to `medasset_dev`.
+
+```bash
+php database/setup/apply_test_schema.php
+```
+
+The script checks that `config/local.test.php` targets the test
+environment before connecting, confirms the effective database and
+user, and then:
+- applies the schema in one transaction when none of the tables exist;
+- changes nothing when all tables exist;
+- stops without changes when only some tables exist.
+
+It never drops or recreates tables.
+
+Observed results (2026-11-18, Git Bash):
+
+| Run | Output |
+|---|---|
+| First | `Connected to medasset_test as medasset_test_app.` / `Schema applied: users, equipment, fault_reports, work_orders.` (exit code 0) |
+| Second | `Connected to medasset_test as medasset_test_app.` / `All schema tables already exist. No changes made.` (exit code 0) |
+
 ## Automated tests
 
 ### Organization
@@ -237,27 +266,34 @@ Run from the project root (verified in Git Bash on 2026-11-18):
 ```bash
 php tools/phpunit.phar                          # all suites
 php tools/phpunit.phar --testsuite Unit         # no database needed
-php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php
+php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php and the test schema
 ```
 
-### Current results: infrastructure tests only
+### Current results: infrastructure and schema constraint tests only
 
-These tests check the test setup and the database connection.
-They do not cover any MedAsset feature or acceptance criterion yet.
-The feature tests T01–T08 defined in SPEC.md section 10.1 are still
-to be written.
+These tests check the test setup, the database connection and the
+constraints that the database itself enforces. They do not cover any
+MedAsset feature: roles, permissions, transitions and the
+one-pending-work-order rule are applied by application code that does
+not exist yet. The feature tests T01–T08 defined in SPEC.md
+section 10.1 are still to be written.
 
-Observed result of `php tools/phpunit.phar`:
-`OK (9 tests, 15 assertions)`, exit code 0.
+Observed result of `php tools/phpunit.phar` (2026-11-18):
+`OK (63 tests, 225 assertions)`, exit code 0.
 
-| Test | What it checks |
-|---|---|
-| `Unit/TestDatabaseGuardTest` (4 tests) | Accepts the test configuration; rejects `medasset_dev` and the development user; the rejection message contains no password. No connection is opened. |
-| `Integration/DatabaseConnectionTest` (5 tests) | A simple query runs; the database actually used is `medasset_test`; the user is `medasset_test_app`; the session uses UTC and is read-only; a failed connection does not expose the password or user in its message. |
+| Test | Type | What it checks |
+|---|---|---|
+| `Unit/TestDatabaseGuardTest` (4 tests) | Infrastructure | Accepts the test configuration; rejects `medasset_dev` and the development user; the rejection message contains no password. No connection is opened. |
+| `Integration/DatabaseConnectionTest` (5 tests) | Infrastructure | A simple query runs; the database actually used is `medasset_test`; the user is `medasset_test_app`; the session uses UTC and is read-only; a failed connection does not expose the password or user in its message. |
+| `Integration/SchemaConstraintsTest` (54 tests) | Schema constraints | Accepts the four states, including completed with and without approval. Rejects missing foreign keys, a second work order for one report, duplicate username and equipment code, missing required fields, unknown roles and states, incomplete assignment and approval, corrective actions or completion data before completion, empty or whitespace-only text, and timestamps in the wrong order. Each rejection is checked by SQLSTATE and constraint name. |
 
-The integration test does not create, delete or change data. It sets
-the session to `default_transaction_read_only = on`, so PostgreSQL
-would reject any write.
+`DatabaseConnectionTest` does not create, delete or change data. It
+sets its own session to `default_transaction_read_only = on`. The
+shared application connection is not read-only.
+
+`SchemaConstraintsTest` creates temporary fictional rows inside a
+transaction that is rolled back after each test. After a full run,
+all four tables contained 0 rows.
 
 ## Pending work
 
@@ -266,12 +302,12 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Application tables and fictional demonstration data | Not created. |
-| Database schema | Proposal under review. Not created. |
+| Database schema on `medasset_dev` | Not applied. |
+| Fictional demonstration data | Not created. |
+| Application features (data layer operations, business rules, screens) | Not implemented. |
 | Feature tests T01–T08 (SPEC.md section 10.1) | Not written. |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
-| Running the tests | Not available yet. |
 | Assignment 1 mockups | Not included in the project folder. |
 | FEUP compatibility | PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions not verified. |
 

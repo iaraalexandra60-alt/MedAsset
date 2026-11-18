@@ -370,3 +370,70 @@ disclosure while still allowing the setup to be reproduced.
 
 Private configuration files must be excluded by `.gitignore`.
 The demonstration account setup requires a local configuration step.
+
+## D012 — Database schema
+
+- Date: 2026-11-18
+- Status: Accepted
+
+### Context
+
+SPEC.md defines four entities and the work order lifecycle.
+D002 and D009 define the pending work order rule and its locking
+procedure. The schema must represent them simply and reject
+impossible data.
+
+### Decision
+
+Use four tables, defined in `database/schema.sql`: `users`,
+`equipment`, `fault_reports` and `work_orders`.
+
+- Roles are text values limited by a CHECK constraint.
+- `department` and `location` are text columns of `equipment`.
+- Availability is not stored. A work order is pending while
+  `approved_at IS NULL`.
+- Approval is stored in `work_orders` (`approved_by_manager_id`,
+  `approved_at`), without a new state (SPEC.md section 5.6).
+- CHECK constraints define the fields required and forbidden in each
+  state, the all-or-nothing assignment and approval, non-blank text
+  and the chronological order of the recorded timestamps.
+- Roles, permissions and the one-pending-work-order rule are checked
+  by the application code, with tests.
+
+### Rationale
+
+Text roles with CHECK and text departments are the simplest choice
+for the MVP scope. Deriving availability avoids two sources of truth.
+State-specific CHECK constraints make invalid combinations impossible
+even if the code has an error, while role and permission rules stay
+in one place in the code, where the permission matrix is applied.
+
+### Consequences
+
+What the database guarantees, and its limits:
+
+- The UNIQUE NOT NULL foreign key `work_orders.fault_report_id`
+  guarantees at most one work order per fault report. The existence of
+  that work order comes from creating the report and the work order
+  together in one transaction (SPEC.md section 9.2).
+- `ON DELETE RESTRICT` prevents deleting referenced records. On its
+  own it does not make the whole history immutable: updates and
+  deletes of unreferenced rows are controlled by the application,
+  which provides no delete operation.
+- Each user has one role. The several references to `users` in a work
+  order (assigning manager, assigned technician, approving manager)
+  and in a fault report (reporter) represent distinct participants.
+  Their roles are checked by the code against the permission matrix
+  in SPEC.md section 8.3, not by the foreign keys.
+
+Implementation requirements:
+
+- Approval must update the work order only when
+  `state = 'completed' AND approved_at IS NULL`. Checking only
+  `state = 'completed'` would allow a second approval to overwrite the
+  recorded manager and timestamp.
+- Each transition updates the row only when it is in the expected
+  current state, so repeated requests preserve recorded outcomes.
+- The application must check that `assigned_at` is not earlier than
+  the fault report's `submitted_at`, because the comparison spans
+  two tables.

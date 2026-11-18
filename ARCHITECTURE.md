@@ -46,7 +46,7 @@ environment before selecting version-specific features.
 | views/ | PHP templates that display data and forms. |
 | config/ | Configuration loading and configuration examples. |
 | database/ | Versioned SQL scripts and fictional demonstration data. |
-| database/setup/ | Local role and database setup, and the PDO connection check. |
+| database/setup/ | Local role and database setup, the PDO connection check and the test schema application. |
 | tests/ | Automated tests for logic, persistence and critical workflows. |
 | SPEC.md | Product scope, requirements and acceptance criteria. |
 | ARCHITECTURE.md | Technical organization and boundaries. |
@@ -132,8 +132,11 @@ Return-to-service approval follows the same lock:
    `SELECT ... FOR UPDATE`.
 3. In a later statement, confirm that the work order is
    "Completed", has corrective actions and is not yet approved.
-4. Record the approving manager and approval timestamp, then commit.
-   Otherwise, roll back and preserve the existing outcome.
+4. Record the approving manager and approval timestamp with an update
+   restricted to `state = 'completed' AND approved_at IS NULL`, then
+   commit. Otherwise, roll back and preserve the existing outcome.
+   Checking only the state would let a second approval overwrite the
+   recorded manager and timestamp.
 
 Transactions that lock both equipment and work order rows lock the
 equipment row first. A consistent lock order prevents deadlocks.
@@ -146,6 +149,44 @@ outcome and timestamps.
 Generate identifiers and event timestamps on the server.
 Store timestamps consistently in UTC and display them using
 the Europe/Lisbon time zone.
+
+### 5.2. Database schema
+
+`database/schema.sql` defines four tables (decision D012):
+
+| Table | Purpose | Key relationships |
+|---|---|---|
+| `users` | Demonstration accounts, one role each. | — |
+| `equipment` | Inventory with code, name, department and location. | — |
+| `fault_reports` | One reported malfunction. | `equipment_id` → `equipment`, `reported_by_user_id` → `users` |
+| `work_orders` | Lifecycle of the maintenance for one report, including approval. | `fault_report_id` → `fault_reports` (UNIQUE), technician and managers → `users` |
+
+Guaranteed by the database:
+- Server-generated identifiers; unique `username` and equipment `code`.
+- Existing referenced records, and no deletion of referenced records
+  (`ON DELETE RESTRICT`).
+- At most one work order per fault report (UNIQUE NOT NULL foreign key).
+- Required and forbidden fields in each work order state, complete
+  assignment and approval, approval only on completed orders, non-blank
+  text and chronological order of the work order timestamps.
+
+Enforced by the application code:
+- Exactly one work order per fault report, by creating both in one
+  transaction.
+- Roles and permissions of each participant (SPEC.md section 8.3).
+  The several references to `users` are distinct participants; the
+  foreign keys do not check their roles.
+- At most one pending work order per equipment (section 5.1).
+- Permitted transitions and protection of recorded outcomes, including
+  `approved_at IS NULL` when approving.
+- Assignment not earlier than the fault report submission.
+- History immutability: `ON DELETE RESTRICT` alone does not provide it;
+  the application offers no delete operation and only performs the
+  permitted updates.
+
+`database/setup/apply_test_schema.php` applies the schema to the test
+database after checking the configuration and the effective connection
+identity. It never drops or recreates existing tables.
 
 ## 6. Authentication and security
 
@@ -258,5 +299,6 @@ checked yet.
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
+| Database schema | Applied to `medasset_test` only | Not applied to `medasset_dev`. No demonstration data yet. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
 | FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. |

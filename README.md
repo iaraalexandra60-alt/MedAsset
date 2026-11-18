@@ -10,8 +10,9 @@ It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
 **Current stage:** documentation, local version control, local
-databases with a verified PDO connection, and PHPUnit installed.
-No application code, application tables or tests exist yet.
+databases, PHPUnit, the shared PDO connection code and its
+infrastructure tests. No application features or application tables
+exist yet.
 
 ## Project documents
 
@@ -214,6 +215,50 @@ php tools/phpunit.phar --version
 
 Observed result: `PHPUnit 13.4.7 by Sebastian Bergmann and contributors.`
 
+## Automated tests
+
+### Organization
+
+| Path | Content |
+|---|---|
+| `phpunit.xml` | PHPUnit configuration: `Unit` and `Integration` test suites, strict failure on warnings, notices, deprecations and risky tests. |
+| `tests/bootstrap.php` | Loads the shared code (no Composer autoloader). |
+| `tests/Support/test_database.php` | Opens the test database connection after checking that `config/local.test.php` targets `medasset_test` with `medasset_test_app`. It refuses any other database, including `medasset_dev`, before connecting. |
+| `tests/Unit/` | Tests without a database connection. |
+| `tests/Integration/` | Tests that use the test database. |
+
+The shared connection code is in `src/data/database.php`
+(`load_database_config()` and `connect_database()`).
+
+### Commands
+
+Run from the project root (verified in Git Bash on 2026-11-18):
+
+```bash
+php tools/phpunit.phar                          # all suites
+php tools/phpunit.phar --testsuite Unit         # no database needed
+php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php
+```
+
+### Current results: infrastructure tests only
+
+These tests check the test setup and the database connection.
+They do not cover any MedAsset feature or acceptance criterion yet.
+The feature tests T01–T08 defined in SPEC.md section 10.1 are still
+to be written.
+
+Observed result of `php tools/phpunit.phar`:
+`OK (9 tests, 15 assertions)`, exit code 0.
+
+| Test | What it checks |
+|---|---|
+| `Unit/TestDatabaseGuardTest` (4 tests) | Accepts the test configuration; rejects `medasset_dev` and the development user; the rejection message contains no password. No connection is opened. |
+| `Integration/DatabaseConnectionTest` (5 tests) | A simple query runs; the database actually used is `medasset_test`; the user is `medasset_test_app`; the session uses UTC and is read-only; a failed connection does not expose the password or user in its message. |
+
+The integration test does not create, delete or change data. It sets
+the session to `default_transaction_read_only = on`, so PostgreSQL
+would reject any write.
+
 ## Pending work
 
 These items are not done yet. No instructions for them are given
@@ -222,8 +267,8 @@ here until they are executed and verified.
 | Item | Status |
 |---|---|
 | Application tables and fictional demonstration data | Not created. |
-| Shared application database connection code (`src/data/`) | Not created. The setup check script is a standalone tool. |
-| PHPUnit configuration (`phpunit.xml`) and first tests | Not created. |
+| Database schema | Proposal under review. Not created. |
+| Feature tests T01–T08 (SPEC.md section 10.1) | Not written. |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Running the tests | Not available yet. |

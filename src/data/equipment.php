@@ -15,6 +15,18 @@ namespace MedAsset\Data;
 use PDO;
 
 /**
+ * The single definition of "the equipment has a pending work order".
+ * %s is replaced by the SQL expression that identifies the equipment.
+ */
+const PENDING_WORK_ORDER_EXISTS_SQL = 'EXISTS (
+    SELECT 1
+    FROM work_orders w
+    JOIN fault_reports f ON f.id = w.fault_report_id
+    WHERE f.equipment_id = %s
+      AND w.approved_at IS NULL
+)';
+
+/**
  * True when the equipment has a pending work order.
  *
  * Inside the equipment locking procedure (D009), call it as a separate
@@ -22,15 +34,7 @@ use PDO;
  */
 function has_pending_work_order(PDO $pdo, int $equipmentId): bool
 {
-    $statement = $pdo->prepare(
-        'SELECT EXISTS (
-             SELECT 1
-             FROM work_orders w
-             JOIN fault_reports f ON f.id = w.fault_report_id
-             WHERE f.equipment_id = :equipment_id
-               AND w.approved_at IS NULL
-         )'
-    );
+    $statement = $pdo->prepare('SELECT ' . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, ':equipment_id'));
     $statement->execute(['equipment_id' => $equipmentId]);
 
     return $statement->fetchColumn() === true;
@@ -49,4 +53,20 @@ function find_equipment_pending_status(PDO $pdo, int $equipmentId): ?bool
     }
 
     return has_pending_work_order($pdo, $equipmentId);
+}
+
+/**
+ * Lists all equipment with its pending status, in one query (no extra
+ * query per equipment item), ordered by code.
+ *
+ * @return list<array{id: int, code: string, name: string, department: string, location: string, has_pending_work_order: bool}>
+ */
+function list_equipment_with_pending_status(PDO $pdo): array
+{
+    return $pdo->query(
+        'SELECT e.id, e.code, e.name, e.department, e.location, '
+        . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS has_pending_work_order
+         FROM equipment e
+         ORDER BY e.code'
+    )->fetchAll();
 }

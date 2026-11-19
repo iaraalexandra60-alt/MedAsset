@@ -437,3 +437,52 @@ Implementation requirements:
 - The application must check that `assigned_at` is not earlier than
   the fault report's `submitted_at`, because the comparison spans
   two tables.
+
+## D013 — Web sessions, environment selection and demonstration accounts
+
+- Date: 2026-11-19
+- Status: Accepted
+
+### Context
+
+The first browser version needs authentication, a protected inventory
+page and fictional demonstration accounts. HTTP tests must use only the
+test database, and credentials must stay out of Git.
+
+### Decision
+
+- The environment is selected by the server through the `MEDASSET_ENV`
+  environment variable (`development` by default, or `test`), limited
+  to an allowlist. It is never read from HTTP parameters, headers or
+  cookies. Before connecting, the configured database name must match
+  the environment.
+- The session stores only the user id and a CSRF token. The user is
+  reloaded from the database on each protected request, so the role is
+  never taken from the form or the session alone.
+- Session cookies are HttpOnly and SameSite=Lax, Secure under HTTPS,
+  with strict mode. The session id is regenerated after sign-in.
+- Every state-changing request (sign-in and sign-out included) requires
+  the session's CSRF token. Sign-out accepts POST only.
+- Invalid credentials get one generic message; unknown usernames also
+  run `password_verify()` so both cases take similar time.
+- `database/setup/setup_dev_database.php` creates the demonstration
+  accounts with random passwords, stores only `password_hash` values in
+  `medasset_dev`, and appends the passwords to the ignored file
+  `config/local.demo-accounts.txt`. Existing accounts are never changed.
+
+### Rationale
+
+A server-side variable cannot be changed by a client, so tests cannot be
+redirected to the development database and users cannot select the test
+database. Reloading the user keeps permissions tied to stored data.
+Generated passwords avoid shared or committed credentials.
+
+### Consequences
+
+- The local server is started without `MEDASSET_ENV` (development);
+  HTTP tests start their own server with `MEDASSET_ENV=test`.
+- Losing `config/local.demo-accounts.txt` means the passwords of
+  existing demonstration accounts cannot be recovered by the setup
+  script; it does not reset them.
+- The provisional layout must be compared with the Assignment 1 mockups
+  when they are added.

@@ -41,12 +41,13 @@ environment before selecting version-specific features.
 |---|---|
 | public/index.php | Application entry point and explicit route selection. |
 | public/assets/ | CSS, images and any necessary JavaScript. |
-| src/ | Request handlers, authentication, validation and business rules. |
+| src/ | Authentication, permissions, validation and business rules. |
+| src/web/ | Request handling: environment selection, sessions and CSRF, HTTP helpers and route handlers. |
 | src/data/ | Shared PDO connection and database queries. |
-| views/ | PHP templates that display data and forms. |
-| config/ | Configuration loading and configuration examples. |
+| views/ | PHP templates that display data and forms (no SQL). |
+| config/ | Configuration examples (committed) and private local configuration and credentials (ignored by Git). |
 | database/ | Versioned SQL scripts and fictional demonstration data. |
-| database/setup/ | Local role and database setup, the PDO connection check and the test schema application. |
+| database/setup/ | Local role and database setup, the PDO connection check, schema application (test and development) and fictional demonstration data. |
 | tests/ | Automated tests for logic, persistence and critical workflows. |
 | SPEC.md | Product scope, requirements and acceptance criteria. |
 | ARCHITECTURE.md | Technical organization and boundaries. |
@@ -78,6 +79,15 @@ Server-side checks must still prevent duplicate operations.
 
 The initial routing approach may use URLs such as
 index.php?page=inventory, without requiring URL rewriting.
+
+Implemented routes (`src/web/handlers.php`): `login` (GET form, POST
+sign-in), `logout` (POST only) and `inventory` (GET). Any other value
+returns 404; an unsupported method returns 405.
+
+The environment is selected by the server's `MEDASSET_ENV` variable
+(`development` by default, or `test`), never by request data
+(decision D013). The configured database name must match the
+environment before a connection is opened.
 
 ## 5. Data and workflow consistency
 
@@ -338,10 +348,10 @@ checked yet.
 | PHPUnit PHAR | Done | PHPUnit 13.4.7 in `tools/phpunit.phar`, signature verified. See README.md. |
 | Git repository and `.gitignore` | Done | Repository initialized on `main`. Ignore rules verified with `git check-ignore`. |
 | README.md | Done (initial version) | Lists verified setup steps and pending work. |
-| Assignment 1 mockups | Confirmed absent from the project folder | Must be added before the manual comparison. |
+| Assignment 1 mockups | Confirmed absent from the project folder | Must be added before the manual comparison. The current layout is provisional. |
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
-| Database schema | Applied to `medasset_test` only | Not applied to `medasset_dev`. No demonstration data yet. |
+| Database schema | Applied to `medasset_test` and `medasset_dev` | `medasset_dev` contains fictional demonstration data from `database/setup/setup_dev_database.php`. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
 | FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. |

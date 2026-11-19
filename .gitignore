@@ -1,6 +1,7 @@
-# Private configuration (real credentials, never committed).
-# Reserved names: config/local.php and config/local.test.php.
-config/local*.php
+# Private configuration and local credentials (never committed).
+# Reserved names: config/local.php, config/local.test.php and
+# config/local.demo-accounts.txt (demonstration account passwords).
+config/local*
 # Configuration examples with fictional values remain versioned.
 !config/local*.example.php
 

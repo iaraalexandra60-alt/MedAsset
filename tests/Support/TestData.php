@@ -35,7 +35,11 @@ final class TestData
         $this->suffix = bin2hex(random_bytes(4));
     }
 
-    public function createUser(string $role, string $name = 'user'): int
+    /**
+     * Creates a user. With $password, a real password_hash is stored so
+     * the user can sign in (test database only); otherwise a placeholder.
+     */
+    public function createUser(string $role, string $name = 'user', ?string $password = null): int
     {
         $statement = $this->pdo->prepare(
             'INSERT INTO users (username, full_name, role, password_hash)
@@ -43,13 +47,25 @@ final class TestData
              RETURNING id'
         );
         $statement->execute([
-            'username' => "test_{$name}_{$this->suffix}",
+            'username' => $this->username($name),
             'full_name' => "Fictional {$name}",
             'role' => $role,
-            'password_hash' => 'fictional-hash-for-tests-only',
+            'password_hash' => $password === null ? 'fictional-hash-for-tests-only' : password_hash($password, PASSWORD_DEFAULT),
         ]);
 
         return $this->userIds[] = (int) $statement->fetchColumn();
+    }
+
+    /** The username createUser() gives to a user with this name. */
+    public function username(string $name): string
+    {
+        return "test_{$name}_{$this->suffix}";
+    }
+
+    /** The equipment code createEquipment() gives to equipment with this name. */
+    public function equipmentCode(string $name = 'eq'): string
+    {
+        return "TEST-{$name}-{$this->suffix}";
     }
 
     public function createEquipment(string $name = 'eq'): int
@@ -60,7 +76,7 @@ final class TestData
              RETURNING id'
         );
         $statement->execute([
-            'code' => "TEST-{$name}-{$this->suffix}",
+            'code' => $this->equipmentCode($name),
             'name' => 'Fictional Infusion Pump',
             'department' => 'Test Department',
             'location' => 'Test Room 1',

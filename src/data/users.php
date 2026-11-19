@@ -21,3 +21,32 @@ function find_user_role(PDO $pdo, int $userId): ?string
 
     return $role === false ? null : $role;
 }
+
+/**
+ * Returns the data needed to verify a sign-in, or null if the username
+ * does not exist.
+ *
+ * @return array{id: int, password_hash: string, full_name: string, role: string}|null
+ */
+function find_user_for_sign_in(PDO $pdo, string $username): ?array
+{
+    $statement = $pdo->prepare('SELECT id, password_hash, full_name, role FROM users WHERE username = :username');
+    $statement->execute(['username' => $username]);
+    $user = $statement->fetch();
+
+    return $user === false ? null : $user;
+}
+
+/**
+ * Returns the public data of a user, or null if the user does not exist.
+ *
+ * @return array{id: int, username: string, full_name: string, role: string}|null
+ */
+function find_user_by_id(PDO $pdo, int $userId): ?array
+{
+    $statement = $pdo->prepare('SELECT id, username, full_name, role FROM users WHERE id = :id');
+    $statement->execute(['id' => $userId]);
+    $user = $statement->fetch();
+
+    return $user === false ? null : $user;
+}

@@ -10,10 +10,9 @@
  *   1. Check that config/local.test.php targets the test environment
  *      before opening any connection.
  *   2. Confirm the effective database and user of the connection.
- *   3. Check which MedAsset tables already exist:
- *      - all of them: nothing is changed;
- *      - only some: stop without changes (manual review needed);
- *      - none: apply the schema in one transaction.
+ *   3. Apply the schema only when no MedAsset table exists; change
+ *      nothing when all tables exist with the expected columns; stop
+ *      without changes otherwise (see schema_setup.php).
  *
  * Nothing is dropped or recreated.
  */
@@ -22,13 +21,12 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../src/data/database.php';
 require_once __DIR__ . '/../../tests/Support/test_database.php';
+require_once __DIR__ . '/schema_setup.php';
 
 use function MedAsset\Tests\Support\open_test_database;
 
 use const MedAsset\Tests\Support\TEST_DATABASE_NAME;
 use const MedAsset\Tests\Support\TEST_DATABASE_USER;
-
-const SCHEMA_TABLES = ['users', 'equipment', 'fault_reports', 'work_orders'];
 
 try {
     $pdo = open_test_database();
@@ -39,40 +37,11 @@ try {
         throw new RuntimeException('Effective connection identity is not the test environment. No changes made.');
     }
 
-    $existing = [];
-    $check = $pdo->prepare('SELECT to_regclass(:name) IS NOT NULL');
-    foreach (SCHEMA_TABLES as $table) {
-        $check->execute(['name' => 'public.' . $table]);
-        if ($check->fetchColumn()) {
-            $existing[] = $table;
-        }
-    }
-
-    if (count($existing) === count(SCHEMA_TABLES)) {
-        echo 'All schema tables already exist. No changes made.' . PHP_EOL;
-        exit(0);
-    }
-    if ($existing !== []) {
-        throw new RuntimeException(
-            'Some schema tables already exist (' . implode(', ', $existing) . '). '
-            . 'No changes made; review the database manually.'
-        );
-    }
-
-    $sql = file_get_contents(__DIR__ . '/../schema.sql');
-    if ($sql === false) {
-        throw new RuntimeException('Could not read database/schema.sql.');
-    }
-
-    $pdo->beginTransaction();
-    $pdo->exec($sql);
-    $pdo->commit();
-
-    echo 'Schema applied: ' . implode(', ', SCHEMA_TABLES) . '.' . PHP_EOL;
+    $result = ensure_schema($pdo);
+    echo $result === 'applied'
+        ? 'Schema applied: users, equipment, fault_reports, work_orders.' . PHP_EOL
+        : 'All schema tables already exist. No changes made.' . PHP_EOL;
 } catch (Throwable $exception) {
-    if (isset($pdo) && $pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
     fwrite(STDERR, 'Schema not applied: ' . $exception->getMessage() . PHP_EOL);
     exit(1);
 }

@@ -9,11 +9,11 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** local setup, database schema (test database only),
-and the workflow operations (fault report submission, assignment,
-start, completion and return-to-service approval) plus derived
-equipment availability, with their tests.
-No screens, authentication or demonstration data exist yet.
+**Current stage:** the workflow operations (fault report submission,
+assignment, start, completion and return-to-service approval) and
+derived availability are implemented and tested. The first browser
+version provides sign-in, sign-out and the equipment inventory, with a
+provisional layout. Other screens are not implemented yet.
 
 ## Project documents
 
@@ -66,6 +66,7 @@ The ignore rules were verified with `git check-ignore`:
 |---|---|
 | `config/local.php` | Ignored |
 | `config/local.test.php` | Ignored |
+| `config/local.demo-accounts.txt` (demonstration passwords) | Ignored (rule `config/local*`) |
 | `.env`, `.env.*` | Ignored |
 | `*.log`, `logs/` | Ignored |
 | `.phpunit.cache/`, `.phpunit.result.cache` | Ignored |
@@ -222,8 +223,8 @@ The schema is defined in [database/schema.sql](database/schema.sql)
 (tables `users`, `equipment`, `fault_reports`, `work_orders`).
 See ARCHITECTURE.md section 5.2 and DECISIONS.md D012.
 
-Applied to the **test database only** (`medasset_test`). It is not
-yet applied to `medasset_dev`.
+Applied to `medasset_test` (below) and to `medasset_dev` (see
+"Development database and demonstration accounts").
 
 ```bash
 php database/setup/apply_test_schema.php
@@ -245,17 +246,101 @@ Observed results (2026-11-18, Git Bash):
 | First | `Connected to medasset_test as medasset_test_app.` / `Schema applied: users, equipment, fault_reports, work_orders.` (exit code 0) |
 | Second | `Connected to medasset_test as medasset_test_app.` / `All schema tables already exist. No changes made.` (exit code 0) |
 
+Re-run on 2026-11-19 after the script started using the shared
+`database/setup/schema_setup.php` (which also compares the existing
+columns with the expected ones): `All schema tables already exist. No changes made.`
+
+## Development database and demonstration accounts
+
+```bash
+php database/setup/setup_dev_database.php
+```
+
+The script:
+- Checks that `config/local.php` targets `medasset_dev` with
+  `medasset_app` before connecting, and confirms the effective
+  connection identity.
+- Applies the schema when no table exists, keeps it when compatible,
+  and stops without changes on partial tables or different columns.
+- Creates the missing fictional accounts and equipment. Existing rows
+  are never changed: repeated runs do not duplicate data or reset
+  passwords.
+- Generates a random password for each new account, stores only its
+  `password_hash` (bcrypt) in the database, and appends the password to
+  the private file `config/local.demo-accounts.txt`. Passwords are
+  never printed.
+- Creates one fictional fault report for `EQ-0003`, once, so the
+  inventory shows an unavailable item.
+
+Demonstration accounts (fictional; passwords only in
+`config/local.demo-accounts.txt`):
+
+| Username | Role |
+|---|---|
+| `demo.nurse` | Healthcare Professional |
+| `demo.manager1`, `demo.manager2` | Clinical Engineering Manager |
+| `demo.technician1`, `demo.technician2` | Maintenance Technician |
+
+`config/local.demo-accounts.txt` is ignored by Git (verified with
+`git check-ignore`). If it is lost, the script cannot recover the
+passwords of existing accounts and does not reset them.
+
+Observed results (2026-11-19, Git Bash):
+
+| Run | Output |
+|---|---|
+| Before the first run (read-only check) | `medasset_dev` / `medasset_app`, 0 user objects. |
+| First | `Schema applied.`, 5 accounts created, 6 equipment items created, credentials written to the private file, demonstration fault report created (exit code 0). |
+| Second | Schema present and compatible, every account `kept, password unchanged`, 0 equipment created, demonstration report kept (exit code 0). |
+| Credential check (values not displayed) | 5 lines in the private file; each password verifies against the stored bcrypt hash and the role matches. Database: 5 users, 6 equipment items, 1 fault report, 1 work order. |
+
+On this Windows setup the `config` folder has the read-only attribute,
+which makes PHP's `is_writable()` return false although files can be
+created there. The script therefore checks by creating and removing a
+probe file.
+
+## Running the application locally
+
+From the project root, with `public/` as the web root (verified in Git
+Bash on 2026-11-19):
+
+```bash
+php -S 127.0.0.1:8000 -t public
+```
+
+Open `http://127.0.0.1:8000/` and sign in with a demonstration account.
+`MEDASSET_ENV` must not be set (development, `medasset_dev`). The HTTP
+tests start their own server with `MEDASSET_ENV=test`.
+
+HTTP checks against the running development server (2026-11-19):
+
+| Request | Observed result |
+|---|---|
+| `GET /` | 200, sign-in form |
+| `GET index.php?page=inventory` without session | 303 to `index.php?page=login` |
+| `GET assets/app.css` | 200, `text/css` |
+| Sign-in with a wrong password | 401, generic message |
+| Sign-in as `demo.nurse`, `demo.manager2`, `demo.technician1` | 303; inventory 200 with the correct role label; EQ-0001 to EQ-0006 listed, EQ-0003 Unavailable, the others Available |
+| Sign-out | 303; the inventory then redirects to sign-in |
+| Server log | No demonstration password, `PDOException` or `SQLSTATE`. |
+
+**Not verified:** the visual result in a browser (no browser was
+available to the agent), keyboard use and focus, contrast, and
+phone-sized layout. The layout is provisional because the Assignment 1
+mockups are not in the project.
+
 ## Automated tests
 
 ### Organization
 
 | Path | Content |
 |---|---|
-| `phpunit.xml` | PHPUnit configuration: `Unit` and `Integration` test suites, strict failure on warnings, notices, deprecations and risky tests. |
+| `phpunit.xml` | PHPUnit configuration: `Unit`, `Integration` and `Http` test suites, strict failure on warnings, notices, deprecations and risky tests. |
 | `tests/bootstrap.php` | Loads the shared code (no Composer autoloader). |
 | `tests/Support/test_database.php` | Opens the test database connection after checking that `config/local.test.php` targets `medasset_test` with `medasset_test_app`. It refuses any other database, including `medasset_dev`, before connecting. |
 | `tests/Unit/` | Tests without a database connection. |
 | `tests/Integration/` | Tests that use the test database. |
+| `tests/Http/` | Tests through real HTTP requests to the application on PHP's built-in server, started by `tests/Support/HttpServer.php` with `MEDASSET_ENV=test` (test database only). Each `HttpClient` has its own cookies, so each one is a separate session. |
 
 The shared connection code is in `src/data/database.php`
 (`load_database_config()` and `connect_database()`).
@@ -268,16 +353,16 @@ Run from the project root (verified in Git Bash on 2026-11-18):
 php tools/phpunit.phar                          # all suites
 php tools/phpunit.phar --testsuite Unit         # no database needed
 php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php and the test schema
+php tools/phpunit.phar --testsuite Http         # starts its own server with MEDASSET_ENV=test
 ```
 
 ### Current results
 
-Observed result of `php tools/phpunit.phar` (2026-11-18, Git Bash):
-`OK (160 tests, 695 assertions)`, exit code 0.
+Observed result of `php tools/phpunit.phar` (2026-11-19, Git Bash):
+`OK (187 tests, 813 assertions)`, exit code 0.
 
-The implemented features are fault report submission, work order
-assignment, starting and completing the intervention, return-to-service
-approval and derived equipment availability, without screens. The other tests check infrastructure and
+The implemented features are the workflow operations and derived
+availability, plus sign-in, sign-out and the inventory page. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -294,6 +379,10 @@ database constraints.
 | `Integration/WorkOrderApprovalTest` (11 tests) | Feature: return-to-service approval | Approval by the assigning manager and by a different manager records manager and `approved_at` together, keeps "completed" and all other fields, and makes the equipment Available. Rejects an unknown user, a healthcare professional and a technician; a missing work order; open, assigned and in-progress orders; approval earlier than completion. A repeated approval (same or other manager) is rejected as "already approved" and keeps the original manager and timestamp. Every rejection leaves the work order unchanged and the transaction rolled back. |
 | `Integration/WorkOrderApprovalConcurrencyTest` (3 tests) | Feature: concurrent approval | Two simultaneous approvals: exactly one succeeds, the stored manager and timestamp belong to the winner. Approval versus a new report on the shared equipment lock, in both orders: if the report gets the lock first it is rejected and the approval then succeeds; if the approval commits first, the following report is created. Never two pending work orders. |
 | `Integration/EquipmentAvailabilityTest` (7 tests) | Feature: derived availability | Available without work orders; Unavailable for open, assigned, in-progress and completed-awaiting-approval orders; Available after approval; no availability for missing equipment. |
+| `Unit/PermissionsTest` (2 tests) | Permissions | All three roles can view the inventory; unknown roles and permissions are denied. |
+| `Unit/WebEnvironmentTest` (5 tests) | Infrastructure | The environment defaults to development, accepts "test", and rejects values outside the allowlist. |
+| `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
+| `Http/InventoryHttpTest` (5 tests) | HTTP: inventory | Each role sees the inventory with its role label, the five columns, department and location, and the derived availability as text and colour class (no work order, completed awaiting approval, approved); equipment text is HTML-escaped; POST is not allowed. |
 | `Integration/MaintenanceWorkflowTest` (1 test) | Integration: complete workflow without sessions | Real operations in sequence: report, assign, start, complete, approve, new report. Availability is Available before the report, Unavailable from the report until approval (a report while awaiting approval is rejected), Available after approval, and Unavailable again after the new report. Timestamps follow the workflow order and the earlier work order stays unchanged in the history. **Not T08**, which requires separate user sessions through the interface. |
 
 `DatabaseConnectionTest` does not create, delete or change data. It
@@ -321,6 +410,8 @@ Additional checks performed on 2026-11-18:
 | Negative control: `approved_at IS NULL` temporarily removed from the approval `UPDATE`, then restored | 2 tests failed as expected (both concurrent approvals succeeded; a repeated approval overwrote the manager and timestamp). |
 | Negative control: equipment lock temporarily removed from the approval, then restored | The 3 approval concurrency tests failed as expected (the approval no longer waited on the shared equipment lock). |
 | All four concurrency test classes repeated 10 times (after approval was added) | Passed 10/10. |
+| Negative control: CSRF check of sign-in and session id regeneration temporarily disabled, then restored | 4 HTTP tests failed as expected (session id unchanged after sign-in; sign-in accepted without, with a wrong, and with another session's CSRF token). |
+| After the full suite | No PHP built-in server process left running. |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -352,7 +443,10 @@ Additional checks performed on 2026-11-18:
 | Section 5.6 / D012 Approval recorded once, state stays "completed", equipment lock (D009) | `src/data/work_orders.php` | `WorkOrderApprovalTest`, `WorkOrderApprovalConcurrencyTest` | Covered |
 | Section 6.2 Availability derived from pending work orders | `src/data/equipment.php`, `src/equipment.php` | `EquipmentAvailabilityTest` | Covered (query level) |
 | T05 | | | Covered for the approval operation, including concurrent approvals and approval versus a new report. |
-| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval only. Authentication and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing lists, details and the dashboard, are pending. |
+| SPEC section 8.1 Sign-in, generic error, sign-out | `src/auth.php`, `src/web/` | `AuthenticationHttpTest` | Covered |
+| SPEC section 8.2 Screens require authentication | `src/web/handlers.php` | `AuthenticationHttpTest`, `InventoryHttpTest` | Covered for the implemented screens |
+| AC5.1 / AC5.2 / Section 7.2 Inventory with status label and colour, department and location | `src/equipment.php`, `views/inventory.php` | `InventoryHttpTest` | Covered by HTML checks; visual check pending. Equipment details (AC5.2 on the detail page) pending |
+| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval; authentication, CSRF and protected access are tested for sign-in, sign-out and the inventory. Authentication and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing lists, details and the dashboard, are pending. |
 | T07 | | | **Not complete.** Only the derived availability query is tested. Inventory labels, department and location display, dashboard counts and indicators are pending. |
 | T08 | | | **Pending.** `MaintenanceWorkflowTest` is an integration test of the operations without sessions; T08 requires separate user sessions through the interface. |
 
@@ -363,16 +457,11 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Database schema on `medasset_dev` | Not applied. |
-| Fictional demonstration data | Not created. |
-| Listings (inventory, work orders, technician task list, maintenance history) and dashboard | Not implemented. |
-| Screens, authentication and sessions | Not implemented. Operations currently receive the user identity from the caller (tests). |
-| Error logging for failed database operations | Not implemented. Failures return a generic message only. |
+| Screens other than sign-in and inventory (equipment details and history, fault reporting form, work orders, technician task list, dashboard) | Not implemented. The workflow operations exist but are not yet reachable from the browser. |
+| Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Feature tests T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
-| Manual interface checks (SPEC.md section 10.2) | Not performed; there are no screens yet. |
-| Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
-| Running the application locally | Not available yet. |
-| Assignment 1 mockups | Not included in the project folder. |
+| Manual interface checks (SPEC.md section 10.2) | Not performed: visual result, keyboard and focus, contrast and phone-sized layout are not verified. |
+| Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
 | FEUP compatibility | PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions not verified. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list

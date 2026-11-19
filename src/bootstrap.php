@@ -18,3 +18,10 @@ require_once __DIR__ . '/validation.php';
 require_once __DIR__ . '/equipment.php';
 require_once __DIR__ . '/fault_reports.php';
 require_once __DIR__ . '/work_orders.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/permissions.php';
+
+require_once __DIR__ . '/web/environment.php';
+require_once __DIR__ . '/web/session.php';
+require_once __DIR__ . '/web/http.php';
+require_once __DIR__ . '/web/handlers.php';

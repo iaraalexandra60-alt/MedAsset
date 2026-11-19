@@ -11,6 +11,7 @@ namespace MedAsset;
 use PDO;
 
 use function MedAsset\Data\find_equipment_pending_status;
+use function MedAsset\Data\list_equipment_with_pending_status;
 
 /**
  * Derived equipment availability. The values are the interface labels.
@@ -35,4 +36,25 @@ function equipment_availability(PDO $pdo, int $equipmentId): ?Availability
         true => Availability::Unavailable,
         false => Availability::Available,
     };
+}
+
+/**
+ * The equipment inventory (SPEC.md section 7.2): code, name, department,
+ * location and derived availability for every equipment item.
+ *
+ * @return list<array{id: int, code: string, name: string, department: string, location: string, availability: Availability}>
+ */
+function list_inventory(PDO $pdo): array
+{
+    return array_map(
+        fn (array $item): array => [
+            'id' => $item['id'],
+            'code' => $item['code'],
+            'name' => $item['name'],
+            'department' => $item['department'],
+            'location' => $item['location'],
+            'availability' => $item['has_pending_work_order'] ? Availability::Unavailable : Availability::Available,
+        ],
+        list_equipment_with_pending_status($pdo)
+    );
 }

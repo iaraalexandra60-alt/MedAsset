@@ -96,6 +96,7 @@ Implemented routes (`src/web/handlers.php`):
 | `work-order-start&id=N` | POST | The assigned technician (`start_intervention()`) |
 | `work-order-complete&id=N` | POST | The assigned technician (`complete_work_order()`) |
 | `work-order-approve&id=N` | POST | Any manager (`approve_work_order()`) |
+| `dashboard` | GET | Managers (counts and indicators of SPEC.md section 7.5, decision D014) |
 
 Any other value returns 404; an unsupported method returns 405.
 Handlers check the session, the CSRF token and the screen permission,

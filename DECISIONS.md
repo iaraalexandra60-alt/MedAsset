@@ -486,3 +486,45 @@ Generated passwords avoid shared or committed credentials.
   script; it does not reset them.
 - The provisional layout must be compared with the Assignment 1 mockups
   when they are added.
+
+## D014 — Dashboard calculations and display
+
+- Date: 2026-11-19
+- Status: Accepted
+
+### Context
+
+SPEC.md section 7.5 defines the dashboard counts and indicators, their
+record sets and units ("hours and minutes", "percentage", "—" for
+indicators without eligible records, 0 for empty counts). It does not
+define the tie-break of the recent reports or the rounding.
+
+### Decision
+
+- Counts and indicators follow SPEC.md section 7.5 exactly, using all
+  stored records. "Ongoing" counts only "In progress" work orders.
+  Availability uses the shared pending definition (`approved_at IS NULL`).
+- MTTA is the average of `assigned_at - submitted_at` over assigned work
+  orders; mean downtime is the average of `approved_at - submitted_at`
+  over approved work orders; record completeness is the percentage of
+  "completed" work orders (approved or not) with a linked fault report,
+  an assigned technician, non-empty corrective actions and a completion
+  timestamp.
+- Recent fault reports: the five with the latest `submitted_at`; equal
+  timestamps are ordered by the higher report id.
+- Durations are rounded to the nearest minute and shown as
+  "H h MM min" (hours are not converted to days). Percentages are
+  rounded to one decimal place, without ".0" for whole numbers.
+- No other metrics, filters or charts.
+
+### Rationale
+
+A fixed tie-break makes the list deterministic and testable. Rounding to
+the minute matches the "hours and minutes" unit.
+
+### Consequences
+
+With the schema constraints, every completed work order has a
+technician, corrective actions and a completion timestamp, so record
+completeness is 100% whenever completed work orders exist. It is still
+calculated from the stored data as specified.

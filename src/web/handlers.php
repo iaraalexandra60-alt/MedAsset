@@ -29,6 +29,7 @@ use function MedAsset\Data\find_user_by_id;
 use function MedAsset\equipment_details;
 use function MedAsset\fault_report_confirmation;
 use function MedAsset\list_inventory;
+use function MedAsset\manager_dashboard;
 use function MedAsset\offered_work_order_actions;
 use function MedAsset\role_can;
 use function MedAsset\role_label;
@@ -38,6 +39,7 @@ use function MedAsset\visible_work_orders;
 use function MedAsset\work_order_details;
 
 use const MedAsset\PERMISSION_REPORT_FAULT;
+use const MedAsset\PERMISSION_VIEW_DASHBOARD;
 use const MedAsset\PERMISSION_VIEW_EQUIPMENT_DETAILS;
 use const MedAsset\PERMISSION_VIEW_INVENTORY;
 use const MedAsset\PERMISSION_VIEW_WORK_ORDERS;
@@ -57,6 +59,7 @@ const ROUTES = [
     'work-order-start' => ['POST' => 'handle_start_intervention'],
     'work-order-complete' => ['POST' => 'handle_complete_work_order'],
     'work-order-approve' => ['POST' => 'handle_approve_work_order'],
+    'dashboard' => ['GET' => 'show_dashboard'],
 ];
 
 const MAX_USERNAME_LENGTH = 50;
@@ -524,4 +527,21 @@ function render_work_order_page(
         'error' => $error,
         'correctiveActions' => $correctiveActions,
     ], $status);
+}
+
+// ---- Dashboard (SPEC.md section 7.5) ---------------------------------------
+
+function show_dashboard(callable $openDatabase): void
+{
+    $pdo = $openDatabase();
+    $user = require_user_with_permission($pdo, PERMISSION_VIEW_DASHBOARD);
+    if ($user === null) {
+        return;
+    }
+
+    render('dashboard', [
+        'title' => 'Dashboard',
+        'currentUser' => $user,
+        'dashboard' => manager_dashboard($pdo),
+    ]);
 }

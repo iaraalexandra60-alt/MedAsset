@@ -16,6 +16,7 @@ const PERMISSION_VIEW_INVENTORY = 'view_inventory';
 const PERMISSION_VIEW_EQUIPMENT_DETAILS = 'view_equipment_details';
 const PERMISSION_REPORT_FAULT = 'report_fault';
 const PERMISSION_VIEW_WORK_ORDERS = 'view_work_orders';
+const PERMISSION_VIEW_DASHBOARD = 'view_dashboard';
 
 const PERMISSION_ROLES = [
     // SPEC.md sections 7.2 and 8.3: all three roles view the inventory.
@@ -41,6 +42,10 @@ const PERMISSION_ROLES = [
     PERMISSION_VIEW_WORK_ORDERS => [
         ROLE_CLINICAL_ENGINEERING_MANAGER,
         ROLE_MAINTENANCE_TECHNICIAN,
+    ],
+    // SPEC.md sections 7.5 and 8.3: the dashboard is for managers only.
+    PERMISSION_VIEW_DASHBOARD => [
+        ROLE_CLINICAL_ENGINEERING_MANAGER,
     ],
 ];
 

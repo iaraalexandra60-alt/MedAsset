@@ -16,7 +16,8 @@ version provides sign-in, sign-out, the equipment inventory, equipment
 details with maintenance history, and fault reporting, with a
 provisional layout, plus the work order screens: the manager list with
 assignment and approval, and the technician task list with start and
-completion. The dashboard is not implemented yet.
+completion, and the manager dashboard. The visual and manual interface
+review is still pending.
 
 ## Project documents
 
@@ -344,6 +345,54 @@ Local addresses (development server):
 - Equipment details: `http://127.0.0.1:8000/index.php?page=equipment&id=<id>` (open them from the inventory)
 - Fault reporting: the "Report fault" button on the details of an available item (Healthcare Professional only)
 - Work orders: `http://127.0.0.1:8000/index.php?page=work-orders` (managers: all work orders; technicians: "My Work Orders")
+- Dashboard (managers only): `http://127.0.0.1:8000/index.php?page=dashboard`
+
+Dashboard on the development server, GET requests only (2026-11-19,
+first check): `demo.manager2` got 200 with Available 4, Unavailable 2,
+Open 2, Ongoing 0 and "—" for the three indicators; `demo.nurse` and
+`demo.technician2` got 403. At that moment work order #2 (created by
+the developer in the browser) was still open.
+
+Current state, read-only check after the developer's manual workflow
+(2026-11-19): work order #1 (EQ-0003) open; work order #2 (EQ-0001)
+completed and approved. Computed directly and through `GET
+index.php?page=dashboard` as `demo.manager1`, with the same result:
+Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA "0 h 03 min",
+mean downtime "0 h 06 min", record completeness "100%", recent reports
+#2 and #1. Check of the durations from the stored timestamps (UTC):
+assignment 01:07:25 − report 01:04:55 = 2 min 30 s, rounded to 3 min;
+approval 01:10:32 − report = 5 min 37 s, rounded to 6 min. Row counts
+were unchanged by the check.
+
+### Manual check performed by the developer (not by the agent)
+
+On 2026-11-19 the developer ran the main workflow in a browser on
+`medasset_dev`, signing out between accounts:
+
+| Step | Account | Observed by the developer |
+|---|---|---|
+| 1 | `demo.nurse` | Created fault report #2 and work order #2 for EQ-0001. |
+| 2 | `demo.manager1` | Assigned the work order to Carlos Pinto. |
+| 3 | `demo.technician1` | Started and completed the intervention with corrective actions. |
+| 4 | — | The work order showed "Completed" with "Awaiting approval". |
+| 5 | `demo.manager2` (Marta Lopes) | Approved return to service. |
+| 6 | — | EQ-0001 showed Available again; the history kept the report, assignment, start, corrective actions, completion and approval. |
+
+The stored data matches this record (read-only check by the agent):
+work order #2 assigned to Carlos Pinto by Rui Matos, started,
+completed with corrective actions and approved by Marta Lopes.
+
+The developer also checked the dashboard visually in the browser on
+2026-11-19: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA
+"0 h 03 min", mean downtime "0 h 06 min", record completeness "100%",
+recent reports in the order #2, #1. These match the agent's read-only
+check above. The first dashboard numbers reported by the agent (Available
+4, Unavailable 2, Open 2) were read before the developer had completed
+this workflow.
+
+Not yet checked manually by the developer: access refusals in the
+browser, keyboard use and focus, contrast, phone-sized layout and the
+comparison with the Assignment 1 mockups.
 
 Work order screens on the development server, GET requests only
 (2026-11-19): `demo.manager1` sees the list with work order #1 and the
@@ -353,10 +402,10 @@ gets 403 on work order #1, which is not assigned to them;
 managers, "My Work Orders" for technicians and only the inventory for
 healthcare professionals. `medasset_dev` row counts were unchanged.
 
-**Not verified:** the visual result in a browser (no browser was
-available to the agent), keyboard use and focus, contrast, and
-phone-sized layout. The layout is provisional because the Assignment 1
-mockups are not in the project.
+**Not verified by the agent:** the visual result in a browser (no
+browser was available to the agent), keyboard use and focus, contrast,
+and phone-sized layout. The layout is provisional because the
+Assignment 1 mockups are not in the project.
 
 ## Automated tests
 
@@ -388,11 +437,12 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-19, Git Bash):
-`OK (244 tests, 1171 assertions)`, exit code 0.
+`OK (266 tests, 1276 assertions)`, exit code 0.
 
 The implemented features are the workflow operations and derived
 availability, plus sign-in, sign-out, the inventory, equipment details
-with history, the fault reporting form and the work order screens. The other tests check infrastructure and
+with history, the fault reporting form, the work order screens and the
+dashboard. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -417,6 +467,10 @@ database constraints.
 | `Http/WorkOrderManagerHttpTest` (16 tests) | HTTP: manager work order screens | The list shows every work order with work order id, equipment code and name, state, assigned technician ("Not assigned" when none) and approval label; healthcare professionals get 403 on the list and details and see no work order link; missing or invalid ids return 404. Assignment offers only technicians, records the technician and the manager from the session, shows a one-time confirmation and no reassignment form; a repeated assignment (409), an assignee who is a healthcare professional, a manager or a missing user (422), a technician (403) and an invalid CSRF token (400) change nothing. A different manager approves: state stays "Completed", approver and Available shown; an approval sent from a page opened before another manager's approval returns 409 "already approved"; approval of open, assigned or in-progress orders (409) and by a technician (403) changes nothing. |
 | `Http/WorkOrderTechnicianHttpTest` (14 tests) | HTTP: technician screens | "My Work Orders" lists only the user's work orders; empty list message; 403 on another technician's work order. Start records "In progress" with a one-time confirmation; a repeated start returns 409 and keeps the timestamp. Another technician (403), a manager and a healthcare professional (403) cannot start or complete. Completion records the corrective actions and shows "Awaiting approval" and Unavailable; empty or whitespace actions return 422, keep the text in the form and save no draft; an invalid CSRF token keeps the (escaped) text; a repeated completion returns 409 and keeps the original actions. |
 | `Http/MaintenanceWorkflowHttpTest` (1 test) | HTTP: complete workflow (T08 criteria) | Five separate sessions (healthcare professional, two managers, two technicians) use only routes and forms, each with its own CSRF token: report → assign → start → complete → approval by the other manager. Availability shown on the details page: Available, Unavailable from the report until approval, Available after approval. The other technician gets 403; the task list shows the order only to the assigned technician; the report form is not offered while awaiting approval. After sign-out and sign-in the results are still shown. A later report is accepted and the history keeps the earlier report, corrective actions and approval. |
+| `Unit/DashboardFormattingTest` (13 tests) | Dashboard units | Durations in hours and minutes rounded to the nearest minute (including more than 24 h), percentages with at most one decimal, completeness rate, and "—" without data. |
+| `Integration/DashboardTest` (3 tests) | Dashboard values | Empty database: counts 0 and indicators "—". Known scenario of seven equipment items: Available 3, Unavailable 4 (completed awaiting approval included), Open 1, Ongoing 1, MTTA "6 h 06 min", mean downtime "17 h 00 min", completeness "100%"; the five most recent reports in the expected order with ties broken by the higher id, the oldest excluded. Assigned and completed orders are not counted as Ongoing. Runs in a rolled-back transaction on an empty test database. |
+| `Integration/DashboardWorkflowTest` (1 test) | Dashboard coherence | Values after each real operation of one cycle: report (Unavailable 1, Open 1), assign (Open 0, MTTA shown), start (Ongoing 1), complete (Ongoing 0, still Unavailable, completeness 100%), approve (Available 1, downtime shown). |
+| `Http/DashboardHttpTest` (5 tests) | HTTP: dashboard | The manager sees the counts, indicators with units, "—" for empty indicators, the recent reports and the Dashboard link; an empty database shows 0 and "—"; healthcare professionals and technicians get 403 and no link; unauthenticated requests are redirected. |
 | `Http/InventoryHttpTest` (5 tests) | HTTP: inventory | Each role sees the inventory with its role label, the five columns, department and location, and the derived availability as text and colour class (no work order, completed awaiting approval, approved); equipment text is HTML-escaped; POST is not allowed. |
 | `Integration/MaintenanceWorkflowTest` (1 test) | Integration: complete workflow without sessions | Real operations in sequence: report, assign, start, complete, approve, new report. Availability is Available before the report, Unavailable from the report until approval (a report while awaiting approval is rejected), Available after approval, and Unavailable again after the new report. Timestamps follow the workflow order and the earlier work order stays unchanged in the history. **Not T08**, which requires separate user sessions through the interface. |
 
@@ -448,6 +502,8 @@ Additional checks performed on 2026-11-18:
 | Negative control: CSRF check of sign-in and session id regeneration temporarily disabled, then restored | 4 HTTP tests failed as expected (session id unchanged after sign-in; sign-in accepted without, with a wrong, and with another session's CSRF token). |
 | After the full suite | No PHP built-in server process left running. |
 | Negative control: CSRF check of the fault reporting POST temporarily disabled, then restored | The CSRF test failed as expected. |
+| Negative control: "Ongoing" temporarily counted assigned and in-progress orders, then restored | 3 dashboard tests failed as expected. |
+| Negative control: recent reports tie-break temporarily reversed, then restored | The known-scenario test failed as expected. |
 | Negative control: work order visibility temporarily allowed for every technician, then restored | The "another technician's work order" test failed as expected; that technician's actions stayed rejected by the operations (ownership is also checked there). |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
@@ -457,11 +513,11 @@ Additional checks performed on 2026-11-18:
 |---|---|---|---|
 | AC1.1 Equipment and description required | `src/fault_reports.php`, `src/validation.php` | `FaultReportSubmissionTest` | Covered (operation level) |
 | AC1.2 Report ID and timestamp generated | `src/data/fault_reports.php` | `FaultReportSubmissionTest` | Covered |
-| AC1.3 Report visible to managers | — | — | Pending (needs work order listing) |
+| AC1.3 Report visible to managers | `views/work_orders.php`, `views/work_order.php`, `views/dashboard.php` | `MaintenanceWorkflowHttpTest` (the manager finds the new work order in the list), `DashboardHttpTest` (the report appears in the recent reports) | Covered (HTTP) |
 | AC1.4 Only when available; repeated and simultaneous submissions create at most one report and work order; clear explanation | `src/data/fault_reports.php` (D009), `src/fault_reports.php` | `FaultReportSubmissionTest`, `FaultReportConcurrencyTest` | Covered at operation level; the interface message is pending |
 | AC1.5 Only Healthcare Professionals submit | `src/fault_reports.php` | `FaultReportSubmissionTest` | Covered (operation level; sessions pending) |
 | Section 9.2 Report and work order saved together | `src/data/fault_reports.php` | `FaultReportSubmissionTest` (simulated failure) | Covered |
-| T01 | | | Partly covered: creation, IDs and timestamp, invalid input. Visibility to managers pending. |
+| T01 | | | Covered: linked report and work order with IDs and timestamp, invalid input creates neither, visible to the manager (HTTP). |
 | T02 | | | Covered for the submission operation: all pending states, approved history, repeated and simultaneous submissions. |
 | AC2.1 Only managers assign, only "open" orders | `src/work_orders.php`, `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered (operation level; sessions pending) |
 | AC2.2 Order appears in the technician's task list | `src/data/work_orders.php`, `views/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderTechnicianHttpTest`, `MaintenanceWorkflowHttpTest` | Covered (HTTP) |
@@ -487,9 +543,10 @@ Additional checks performed on 2026-11-18:
 | Section 7.3 Fault reporting form, server validation, preserved description, confirmation with ids and timestamp | `src/web/handlers.php` (calls `submit_fault_report()`), `views/report_form.php`, `views/report_confirmation.php` | `FaultReportHttpTest` | Covered by HTML checks |
 | AC1.4 Clear explanation of a rejected submission in the interface | `views/report_form.php`, `views/equipment.php` | `FaultReportHttpTest`, `EquipmentDetailHttpTest` | Covered |
 | Section 7.4 Work order list, details, manager and technician actions, approval shown separately | `src/web/handlers.php` (calls the operations), `src/work_orders.php`, `views/work_orders.php`, `views/work_order.php` | `WorkOrderManagerHttpTest`, `WorkOrderTechnicianHttpTest` | Covered by HTML checks. The SPEC defines no list filters, so none were added. |
-| T06 | | | **Not complete.** Compared with the exact criteria: invalid credentials — covered (HTTP); operations not permitted by the matrix — covered for every implemented entry (fault reports by managers and technicians, assignment and approval by technicians, start and completion by managers, healthcare professionals and another technician, work order screens for healthcare professionals), at operation and HTTP level; actions by another technician — covered; reassignment attempts — covered; invalid state transitions — covered; repeated actions preserve timestamps and outcomes — covered. Missing: the "View the dashboard" entry (manager only), because the dashboard is not implemented. |
-| T07 | | | **Not complete.** The derived availability, inventory and equipment details are tested; dashboard counts and indicators are pending. |
-| T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. It is an automated HTTP test: the same workflow has not been performed in a real browser. `MaintenanceWorkflowTest` is the operation-level integration test. |
+| Section 7.5 Dashboard counts, recent reports and indicators, managers only | `src/data/dashboard.php`, `src/dashboard.php`, `views/dashboard.php` (D014) | `DashboardFormattingTest`, `DashboardTest`, `DashboardWorkflowTest`, `DashboardHttpTest` | Covered |
+| T06 | | | **Covered by automated tests (operation and HTTP level).** Compared with the exact criteria: invalid credentials — `AuthenticationHttpTest`; operations not permitted by the matrix in section 8.3, entry by entry — fault reports by managers and technicians, work order screens for healthcare professionals, assignment by technicians and healthcare professionals, start and completion by managers, healthcare professionals and other technicians, approval by technicians and healthcare professionals, dashboard for healthcare professionals and technicians; actions by another technician; reassignment attempts; invalid state transitions — all rejected without changing data; repeated actions preserve timestamps and outcomes. Some refusals are tested at operation level only (for example, approval by a healthcare professional), others also through HTTP. |
+| T07 | | | **Covered by automated tests.** Compared with the exact criteria: inventory labels, department, location and availability — `InventoryHttpTest`, `EquipmentDetailHttpTest`, `EquipmentAvailabilityTest`; dashboard counts and indicators match stored data — `DashboardTest` (known scenario), `DashboardWorkflowTest`, `DashboardHttpTest`; empty indicator datasets display "—" — `DashboardTest`, `DashboardHttpTest`, `DashboardFormattingTest`. These are HTML and value checks; the visual review in a browser is a separate manual check (SPEC.md section 10.2), still pending. |
+| T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). That manual run did not include a later report after approval, which is covered only by the automated test. `MaintenanceWorkflowTest` is the operation-level integration test. |
 
 ## Pending work
 
@@ -498,11 +555,8 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Dashboard (SPEC.md section 7.5) | Not implemented. |
-| Workflow performed in a real browser | Not done. All interface evidence so far comes from automated HTTP tests and HTML checks. |
+| Manual interface review (SPEC.md section 10.2) | The developer checked the main workflow and the dashboard values in a browser on 2026-11-19. Still pending: access refusals in the browser, keyboard use and focus, contrast, phone-sized layout, and the comparison with the Assignment 1 mockups (not in the project). |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
-| Feature tests T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
-| Manual interface checks (SPEC.md section 10.2) | Not performed: visual result, keyboard and focus, contrast and phone-sized layout are not verified. |
 | Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
 | FEUP compatibility | PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions not verified. |
 

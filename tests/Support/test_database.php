@@ -45,6 +45,22 @@ function assert_test_database_config(#[\SensitiveParameter] array $db): void
 }
 
 /**
+ * Number of rows in each MedAsset table. Tests whose results depend on
+ * all stored records (the dashboard) require every count to be 0.
+ *
+ * @return array<string, int>
+ */
+function test_database_row_counts(PDO $pdo): array
+{
+    $counts = [];
+    foreach (['users', 'equipment', 'fault_reports', 'work_orders'] as $table) {
+        $counts[$table] = (int) $pdo->query("SELECT count(*) FROM {$table}")->fetchColumn();
+    }
+
+    return $counts;
+}
+
+/**
  * Loads config/local.test.php, checks that it targets the test
  * environment, and only then opens the connection.
  */

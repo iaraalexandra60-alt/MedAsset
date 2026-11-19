@@ -12,6 +12,7 @@ use function MedAsset\role_can;
 use function MedAsset\Web\e;
 use function MedAsset\Web\page_url;
 
+use const MedAsset\PERMISSION_VIEW_DASHBOARD;
 use const MedAsset\PERMISSION_VIEW_INVENTORY;
 use const MedAsset\PERMISSION_VIEW_WORK_ORDERS;
 use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
@@ -30,6 +31,9 @@ use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
         <span class="brand">MedAsset</span>
         <?php if ($currentUser !== null): ?>
             <nav class="main-nav" aria-label="Main navigation">
+                <?php if (role_can($currentUser['role'], PERMISSION_VIEW_DASHBOARD)): ?>
+                    <a href="<?= e(page_url('dashboard')) ?>">Dashboard</a>
+                <?php endif; ?>
                 <?php if (role_can($currentUser['role'], PERMISSION_VIEW_INVENTORY)): ?>
                     <a href="<?= e(page_url('inventory')) ?>">Equipment Inventory</a>
                 <?php endif; ?>

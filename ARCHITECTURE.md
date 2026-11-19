@@ -128,15 +128,24 @@ that held it.
 Return-to-service approval follows the same lock:
 
 1. Begin a READ COMMITTED transaction.
-2. Lock the equipment row linked to the work order with
-   `SELECT ... FOR UPDATE`.
-3. In a later statement, confirm that the work order is
-   "Completed", has corrective actions and is not yet approved.
-4. Record the approving manager and approval timestamp with an update
-   restricted to `state = 'completed' AND approved_at IS NULL`, then
-   commit. Otherwise, roll back and preserve the existing outcome.
-   Checking only the state would let a second approval overwrite the
-   recorded manager and timestamp.
+2. Find the equipment linked to the work order (through its fault
+   report; this link never changes).
+3. Lock the equipment row with `SELECT ... FOR UPDATE`.
+4. In a later statement, record the approving manager and approval
+   timestamp with an update restricted to
+   `state = 'completed' AND approved_at IS NULL` and
+   `completed_at <= now()`. A completed work order always has
+   corrective actions (schema constraint `work_orders_state_fields`).
+5. Commit only if the update changed the row. Otherwise, a read-only
+   query reports the reason (missing, not completed, already approved
+   or completion later than now) and the transaction is rolled back,
+   preserving the existing outcome. Checking only the state would let
+   a second approval overwrite the recorded manager and timestamp.
+
+Implemented in `approve_work_order_record()` (`src/data/work_orders.php`).
+The pending work order check used by fault report submission and by
+availability is defined once, in `has_pending_work_order()`
+(`src/data/equipment.php`).
 
 Transactions that lock both equipment and work order rows lock the
 equipment row first. A consistent lock order prevents deadlocks.

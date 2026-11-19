@@ -10,8 +10,9 @@ It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
 **Current stage:** local setup, database schema (test database only),
-and the fault report submission, assignment, start and completion
-operations with their tests.
+and the workflow operations (fault report submission, assignment,
+start, completion and return-to-service approval) plus derived
+equipment availability, with their tests.
 No screens, authentication or demonstration data exist yet.
 
 ## Project documents
@@ -272,11 +273,11 @@ php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-18, Git Bash):
-`OK (139 tests, 573 assertions)`, exit code 0.
+`OK (160 tests, 695 assertions)`, exit code 0.
 
 The implemented features are fault report submission, work order
-assignment, and starting and completing the intervention, without
-screens. The other tests check infrastructure and
+assignment, starting and completing the intervention, return-to-service
+approval and derived equipment availability, without screens. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -290,7 +291,10 @@ database constraints.
 | `Integration/WorkOrderAssignmentConcurrencyTest` (1 test) | Feature: concurrent assignment | Two managers assign the same open work order to different technicians from separate processes and connections: exactly one succeeds, the other is rejected as "invalid state", and the stored technician, manager and timestamp all belong to the winner. |
 | `Integration/WorkOrderInterventionTest` (32 tests) | Feature: start and completion | Start records "in progress" and `started_at` (not earlier than assignment); completion records the corrective actions (including additional problems), `completed_at` and "completed" without approval fields. Both reject an unknown user, a healthcare professional, a manager and another technician; a missing work order; invalid source states ("open" has no assigned technician and is rejected as not authorized); and timestamps earlier than the previous step. Completion rejects empty, whitespace-only, Unicode-whitespace and invalid UTF-8 corrective actions and returns the submitted text. Repeated requests keep the original timestamps and actions. Every rejection leaves the work order unchanged. |
 | `Integration/WorkOrderInterventionConcurrencyTest` (2 tests) | Feature: concurrent start and completion | The same transition requested twice at once from separate processes: exactly one succeeds, the other is rejected as "invalid state", and the stored timestamp (and corrective actions) belong to the winner. |
-| `Integration/MaintenanceWorkflowTest` (1 test) | Feature: workflow up to completion | Real operations in sequence: report, assign, start, complete. States and timestamps follow the workflow, the report link is preserved, and a new report for the same equipment is still rejected because the completed work order awaits approval. Not the full T08 (no approval or sessions yet). |
+| `Integration/WorkOrderApprovalTest` (11 tests) | Feature: return-to-service approval | Approval by the assigning manager and by a different manager records manager and `approved_at` together, keeps "completed" and all other fields, and makes the equipment Available. Rejects an unknown user, a healthcare professional and a technician; a missing work order; open, assigned and in-progress orders; approval earlier than completion. A repeated approval (same or other manager) is rejected as "already approved" and keeps the original manager and timestamp. Every rejection leaves the work order unchanged and the transaction rolled back. |
+| `Integration/WorkOrderApprovalConcurrencyTest` (3 tests) | Feature: concurrent approval | Two simultaneous approvals: exactly one succeeds, the stored manager and timestamp belong to the winner. Approval versus a new report on the shared equipment lock, in both orders: if the report gets the lock first it is rejected and the approval then succeeds; if the approval commits first, the following report is created. Never two pending work orders. |
+| `Integration/EquipmentAvailabilityTest` (7 tests) | Feature: derived availability | Available without work orders; Unavailable for open, assigned, in-progress and completed-awaiting-approval orders; Available after approval; no availability for missing equipment. |
+| `Integration/MaintenanceWorkflowTest` (1 test) | Integration: complete workflow without sessions | Real operations in sequence: report, assign, start, complete, approve, new report. Availability is Available before the report, Unavailable from the report until approval (a report while awaiting approval is rejected), Available after approval, and Unavailable again after the new report. Timestamps follow the workflow order and the earlier work order stays unchanged in the history. **Not T08**, which requires separate user sessions through the interface. |
 
 `DatabaseConnectionTest` does not create, delete or change data. It
 sets its own session to `default_transaction_read_only = on`. The
@@ -314,6 +318,9 @@ Additional checks performed on 2026-11-18:
 | Negative control: assigned technician condition temporarily removed from the start `UPDATE`, then restored | 1 test failed as expected (start by another technician). |
 | Negative control: completion `UPDATE` temporarily allowed on "completed" orders, then restored | 4 tests failed as expected (the concurrency test showed both completions succeeding, the second overwriting the corrective actions). |
 | All three concurrency test classes repeated 10 times (after start and completion were added) | Passed 10/10. |
+| Negative control: `approved_at IS NULL` temporarily removed from the approval `UPDATE`, then restored | 2 tests failed as expected (both concurrent approvals succeeded; a repeated approval overwrote the manager and timestamp). |
+| Negative control: equipment lock temporarily removed from the approval, then restored | The 3 approval concurrency tests failed as expected (the approval no longer waited on the shared equipment lock). |
+| All four concurrency test classes repeated 10 times (after approval was added) | Passed 10/10. |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -339,8 +346,15 @@ Additional checks performed on 2026-11-18:
 | AC3.3 Completed work order linked to the original report | `src/data/work_orders.php` | `MaintenanceWorkflowTest` | Covered |
 | Section 5.7 Completed awaiting approval still blocks new reports | `src/data/fault_reports.php` | `FaultReportSubmissionTest`, `MaintenanceWorkflowTest` | Covered |
 | T04 | | | Covered for the start and completion operations, including concurrent requests. |
-| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start and completion only. Authentication, approval and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing and the dashboard, are pending. |
-| T05, T07, T08 | | | Not implemented. `MaintenanceWorkflowTest` covers the path up to completion only. |
+| AC4.1 / D008 Only managers approve; any manager | `src/work_orders.php` | `WorkOrderApprovalTest` | Covered (operation level; sessions pending) |
+| AC4.2 Approval requires a completed work order with intervention details | `src/data/work_orders.php`, schema | `WorkOrderApprovalTest` | Covered |
+| AC4.3 After approval, availability changes to Available (derived) | `src/data/equipment.php`, `src/equipment.php` | `WorkOrderApprovalTest`, `EquipmentAvailabilityTest`, `MaintenanceWorkflowTest` | Covered at operation level; the status label and colour on screen are pending |
+| Section 5.6 / D012 Approval recorded once, state stays "completed", equipment lock (D009) | `src/data/work_orders.php` | `WorkOrderApprovalTest`, `WorkOrderApprovalConcurrencyTest` | Covered |
+| Section 6.2 Availability derived from pending work orders | `src/data/equipment.php`, `src/equipment.php` | `EquipmentAvailabilityTest` | Covered (query level) |
+| T05 | | | Covered for the approval operation, including concurrent approvals and approval versus a new report. |
+| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval only. Authentication and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing lists, details and the dashboard, are pending. |
+| T07 | | | **Not complete.** Only the derived availability query is tested. Inventory labels, department and location display, dashboard counts and indicators are pending. |
+| T08 | | | **Pending.** `MaintenanceWorkflowTest` is an integration test of the operations without sessions; T08 requires separate user sessions through the interface. |
 
 ## Pending work
 
@@ -351,11 +365,11 @@ here until they are executed and verified.
 |---|---|
 | Database schema on `medasset_dev` | Not applied. |
 | Fictional demonstration data | Not created. |
-| Application features other than submission, assignment, start and completion (approval, listings, dashboard) | Not implemented. |
-| Screens, authentication and sessions | Not implemented. Fault submission currently receives the user identity from the caller (tests). |
+| Listings (inventory, work orders, technician task list, maintenance history) and dashboard | Not implemented. |
+| Screens, authentication and sessions | Not implemented. Operations currently receive the user identity from the caller (tests). |
 | Error logging for failed database operations | Not implemented. Failures return a generic message only. |
-| Feature tests T05, T07, T08 and the pending parts of T01, T03 and T06 |
-| Manual interface checks (SPEC.md section 10.2) | Not performed; there are no screens yet. | Not written (see Requirement coverage). |
+| Feature tests T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
+| Manual interface checks (SPEC.md section 10.2) | Not performed; there are no screens yet. |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Assignment 1 mockups | Not included in the project folder. |

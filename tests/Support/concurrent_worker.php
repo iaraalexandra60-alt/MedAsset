@@ -9,6 +9,7 @@
  *   assign_work_order   <manager id> <work order id> <technician id>
  *   start_intervention  <technician id> <work order id>
  *   complete_work_order <technician id> <work order id> <corrective actions>
+ *   approve_work_order  <manager id> <work order id>
  *
  * Opens its own connection to the test database (after the usual
  * configuration check), identifies itself with the application name so
@@ -20,6 +21,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../bootstrap.php';
 
+use function MedAsset\approve_work_order;
 use function MedAsset\assign_work_order;
 use function MedAsset\complete_work_order;
 use function MedAsset\start_intervention;
@@ -75,6 +77,16 @@ $output = match ($operation) {
             'error' => $result->error?->value,
             'corrective_actions' => $correctiveActions,
             'completed_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
+        ];
+    })(),
+    'approve_work_order' => (function () use ($pdo, $arguments): array {
+        [$managerId, $workOrderId] = $arguments;
+        $result = approve_work_order($pdo, $managerId, $workOrderId);
+        return [
+            'successful' => $result->isSuccessful(),
+            'error' => $result->error?->value,
+            'manager_id' => $managerId,
+            'approved_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
         ];
     })(),
 };

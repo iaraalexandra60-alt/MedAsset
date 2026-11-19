@@ -13,11 +13,14 @@ use DateTimeZone;
 use PDO;
 use PDOException;
 
+use function MedAsset\Data\approve_work_order_record;
 use function MedAsset\Data\assign_work_order_record;
 use function MedAsset\Data\complete_work_order_record;
 use function MedAsset\Data\find_user_role;
 use function MedAsset\Data\start_work_order_record;
 
+use const MedAsset\Data\OUTCOME_ALREADY_APPROVED;
+use const MedAsset\Data\OUTCOME_APPROVED;
 use const MedAsset\Data\OUTCOME_ASSIGNED;
 use const MedAsset\Data\OUTCOME_BEFORE_PREVIOUS_STEP;
 use const MedAsset\Data\OUTCOME_BEFORE_REPORT;
@@ -40,6 +43,7 @@ enum WorkOrderError: string
     case BeforeFaultReport = 'before_fault_report';
     case BeforePreviousStep = 'before_previous_step';
     case InvalidCorrectiveActions = 'invalid_corrective_actions';
+    case AlreadyApproved = 'already_approved';
     case SaveFailed = 'save_failed';
 
     public function message(): string
@@ -52,6 +56,7 @@ enum WorkOrderError: string
             self::BeforeFaultReport => 'The action cannot be recorded earlier than the fault report.',
             self::BeforePreviousStep => 'The action cannot be recorded earlier than the previous step.',
             self::InvalidCorrectiveActions => 'Enter the corrective actions performed.',
+            self::AlreadyApproved => 'Return to service has already been approved.',
             self::SaveFailed => 'The work order could not be updated. Please try again.',
         };
     }
@@ -197,4 +202,37 @@ function technician_transition_result(
     return WorkOrderActionResult::recorded(
         new DateTimeImmutable($result[$timestampKey], new DateTimeZone('UTC'))
     );
+}
+
+/**
+ * Approves return to service for a completed work order (US4, SPEC.md
+ * section 5.6, decision D008).
+ *
+ * $managerId identifies the signed-in user; the role is read from the
+ * database. Any manager can approve, including one who did not assign
+ * the work order. The state stays "completed"; the approval is recorded
+ * once and never overwritten. After approval, the equipment becomes
+ * available because no pending work order remains.
+ */
+function approve_work_order(PDO $pdo, int $managerId, int $workOrderId): WorkOrderActionResult
+{
+    try {
+        if (find_user_role($pdo, $managerId) !== ROLE_CLINICAL_ENGINEERING_MANAGER) {
+            return WorkOrderActionResult::rejected(WorkOrderError::NotAuthorized);
+        }
+
+        $result = approve_work_order_record($pdo, $workOrderId, $managerId);
+    } catch (PDOException) {
+        return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed);
+    }
+
+    return match ($result['outcome']) {
+        OUTCOME_APPROVED => WorkOrderActionResult::recorded(
+            new DateTimeImmutable($result['approved_at'], new DateTimeZone('UTC'))
+        ),
+        OUTCOME_WORK_ORDER_NOT_FOUND => WorkOrderActionResult::rejected(WorkOrderError::WorkOrderNotFound),
+        OUTCOME_INVALID_STATE => WorkOrderActionResult::rejected(WorkOrderError::InvalidState),
+        OUTCOME_ALREADY_APPROVED => WorkOrderActionResult::rejected(WorkOrderError::AlreadyApproved),
+        OUTCOME_BEFORE_PREVIOUS_STEP => WorkOrderActionResult::rejected(WorkOrderError::BeforePreviousStep),
+    };
 }

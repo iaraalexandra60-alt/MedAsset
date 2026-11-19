@@ -54,19 +54,9 @@ function create_fault_report_with_work_order(
         }
 
         // 3. A later, separate statement: it sees any work order committed
-        //    by a transaction that held the lock before us.
-        //    Pending means not yet approved (SPEC.md section 5.7).
-        $pending = $pdo->prepare(
-            'SELECT EXISTS (
-                 SELECT 1
-                 FROM work_orders w
-                 JOIN fault_reports f ON f.id = w.fault_report_id
-                 WHERE f.equipment_id = :equipment_id
-                   AND w.approved_at IS NULL
-             )'
-        );
-        $pending->execute(['equipment_id' => $equipmentId]);
-        if ($pending->fetchColumn() === true) {
+        //    (or approval recorded) by a transaction that held the lock
+        //    before us. Pending means not yet approved (SPEC.md 5.7).
+        if (has_pending_work_order($pdo, $equipmentId)) {
             $pdo->rollBack();
             return ['outcome' => OUTCOME_PENDING_WORK_ORDER];
         }

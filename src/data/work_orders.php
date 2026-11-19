@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace MedAsset\Data;
 
 use PDO;
+use Throwable;
 
 const OUTCOME_ASSIGNED = 'assigned';
 const OUTCOME_STARTED = 'started';
@@ -24,6 +25,8 @@ const OUTCOME_INVALID_STATE = 'invalid_state';
 const OUTCOME_BEFORE_REPORT = 'before_report';
 const OUTCOME_NOT_ASSIGNED_TECHNICIAN = 'not_assigned_technician';
 const OUTCOME_BEFORE_PREVIOUS_STEP = 'before_previous_step';
+const OUTCOME_APPROVED = 'approved';
+const OUTCOME_ALREADY_APPROVED = 'already_approved';
 
 /**
  * Assigns an "open" work order: records the technician, the assigning
@@ -167,6 +170,91 @@ function find_technician_transition_rejection(
         $current === false => OUTCOME_WORK_ORDER_NOT_FOUND,
         $current['assigned_technician_id'] !== $technicianId => OUTCOME_NOT_ASSIGNED_TECHNICIAN,
         $current['state'] !== $expectedState => OUTCOME_INVALID_STATE,
+        default => OUTCOME_BEFORE_PREVIOUS_STEP,
+    };
+}
+
+/**
+ * Approves return to service for a completed work order, following the
+ * equipment locking procedure (ARCHITECTURE.md section 5.1, D009):
+ *
+ * 1. READ COMMITTED transaction.
+ * 2. Find the work order's equipment (this link never changes).
+ * 3. Lock the equipment row first, the same lock used by fault report
+ *    submission, so approval and a new report never interleave.
+ * 4. In a later statement, record the manager and timestamp, only when
+ *    state = 'completed' AND approved_at IS NULL (D012) and the
+ *    completion is not later than now. The state stays "completed".
+ * 5. Commit only if the approval was recorded; otherwise roll back.
+ *
+ * Returns an array with an "outcome" key and, when approved, "approved_at".
+ */
+function approve_work_order_record(PDO $pdo, int $workOrderId, int $managerId): array
+{
+    $pdo->beginTransaction();
+
+    try {
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+
+        $equipment = $pdo->prepare(
+            'SELECT f.equipment_id
+             FROM work_orders w
+             JOIN fault_reports f ON f.id = w.fault_report_id
+             WHERE w.id = :id'
+        );
+        $equipment->execute(['id' => $workOrderId]);
+        $equipmentId = $equipment->fetchColumn();
+        if ($equipmentId === false) {
+            $pdo->rollBack();
+            return ['outcome' => OUTCOME_WORK_ORDER_NOT_FOUND];
+        }
+
+        $pdo->prepare('SELECT id FROM equipment WHERE id = :id FOR UPDATE')
+            ->execute(['id' => $equipmentId]);
+
+        $update = $pdo->prepare(
+            "UPDATE work_orders
+             SET approved_by_manager_id = :manager_id,
+                 approved_at = now()
+             WHERE id = :id
+               AND state = 'completed'
+               AND approved_at IS NULL
+               AND completed_at <= now()
+             RETURNING approved_at"
+        );
+        $update->execute(['id' => $workOrderId, 'manager_id' => $managerId]);
+        $approvedAt = $update->fetchColumn();
+
+        if ($approvedAt === false) {
+            $outcome = find_approval_rejection($pdo, $workOrderId);
+            $pdo->rollBack();
+            return ['outcome' => $outcome];
+        }
+
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+
+    return ['outcome' => OUTCOME_APPROVED, 'approved_at' => $approvedAt];
+}
+
+/**
+ * Explains why an approval updated no row, without changing anything.
+ */
+function find_approval_rejection(PDO $pdo, int $workOrderId): string
+{
+    $check = $pdo->prepare('SELECT state, approved_at IS NOT NULL AS approved FROM work_orders WHERE id = :id');
+    $check->execute(['id' => $workOrderId]);
+    $current = $check->fetch();
+
+    return match (true) {
+        $current === false => OUTCOME_WORK_ORDER_NOT_FOUND,
+        $current['state'] !== 'completed' => OUTCOME_INVALID_STATE,
+        $current['approved'] === true => OUTCOME_ALREADY_APPROVED,
         default => OUTCOME_BEFORE_PREVIOUS_STEP,
     };
 }

@@ -548,6 +548,96 @@ Additional checks performed on 2026-11-18:
 | T07 | | | **Covered by automated tests.** Compared with the exact criteria: inventory labels, department, location and availability — `InventoryHttpTest`, `EquipmentDetailHttpTest`, `EquipmentAvailabilityTest`; dashboard counts and indicators match stored data — `DashboardTest` (known scenario), `DashboardWorkflowTest`, `DashboardHttpTest`; empty indicator datasets display "—" — `DashboardTest`, `DashboardHttpTest`, `DashboardFormattingTest`. These are HTML and value checks; the visual review in a browser is a separate manual check (SPEC.md section 10.2), still pending. |
 | T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). That manual run did not include a later report after approval, which is covered only by the automated test. `MaintenanceWorkflowTest` is the operation-level integration test. |
 
+## FEUP hosting compatibility
+
+Nothing has been published or transferred to the FEUP server.
+
+### Network checks by the agent (2026-11-19, read-only)
+
+| Check | Result |
+|---|---|
+| `gnomo.fe.up.pt` without VPN | Did not resolve (public FEUP names did). |
+| `gnomo.fe.up.pt` with the FEUP VPN (GlobalProtect) | Resolves to an internal address; ports 22, 80 and 443 reachable. |
+| `GET /` (HTTP and HTTPS) | 200, `Server: Apache`; no PHP version in the headers. |
+| SSH host key | The ED25519 key stored by the developer's FileZilla (`hostkeys.xml`) has fingerprint `SHA256:/OZ1yHqYHuZyKRLZ1WS9UpTN5Q8qS3zOOM/QUzvX3Aw`, the same as the key presented by the server in the developer's screenshot. FileZilla's key comes from an earlier connection, not from an official FEUP publication. |
+
+### Checks by the developer over SSH (2026-11-19)
+
+| Item | Result reported by the developer |
+|---|---|
+| Command-line PHP | 8.3.6 |
+| `pdo_pgsql`, `mbstring`, `session` | Available |
+| `psql` client | 16.15 |
+| `public_html` | `/home/<user>/public_html` exists |
+
+### Application code review for PHP 8.3 (agent)
+
+- No function or syntax of PHP 8.4 or later in the application code
+  (`public/`, `src/`, `views/`, `config/`, `database/`). In particular,
+  `mb_trim()` is not used; Unicode whitespace validation uses
+  `preg_match()` with `\p{Z}` (`src/validation.php`).
+- The newest features used are readonly classes and
+  `#[\SensitiveParameter]` (PHP 8.2), enums (8.1), `match` and
+  `str_contains()` (8.0).
+- Test code: `tests/Support/HttpClient.php` used
+  `http_get_last_response_headers()` (PHP 8.4). It now reads the headers
+  with `stream_get_meta_data()`, which works on all PHP 8 versions
+  without the PHP 8.5 deprecation of `$http_response_header`. Full
+  suite after the change, on local PHP 8.5.12: `OK (266 tests, 1276 assertions)`.
+- Possible difference, not an incompatibility: PHP 8.4 changed the
+  implementation of `round()`, used for dashboard durations (nearest
+  minute) and percentages (one decimal). Results can differ only for
+  values within floating-point error of a rounding boundary.
+
+### Local verification with PHP 8.3 (agent, 2026-11-19)
+
+A portable PHP 8.3 and a PHPUnit version that supports it were installed
+in separate, Git-ignored locations. The main PHP (`C:\tools\php`, 8.5.12)
+and PHPUnit 13.4.7 were not changed.
+
+| Item | Value |
+|---|---|
+| PHP | 8.3.36 (`php-8.3.36-1-nts-Win32-vs16-x64.zip`) from `https://downloads.php.net/~windows/releases/` (the official target of `windows.php.net/downloads`), extracted to `tools/php83/` |
+| PHP authenticity | SHA-256 `1a097d52b7a68622cdc723073b61cc70caf79c941218ff65b2d8441dbc6b10d4`, equal to both official `sha256sum.txt` and `releases.json`. PHP 8.3.6 (the FEUP version) was not used: its archive only has SHA-1 checksums. |
+| PHP configuration | `tools/php83/php.ini`: `extension_dir = "tools/php83/ext"` (relative, see limitations), `extension=mbstring`, `extension=pdo_pgsql`, `date.timezone = UTC`. Loaded: `pdo_pgsql`, `mbstring`, `session`, `dom`, `json`, `libxml`, `xmlwriter`, `tokenizer`, `filter`, `phar`. |
+| PHPUnit | 12.5.44 (requires PHP >= 8.3 and the extensions above), `tools/phpunit-12.phar` |
+| PHPUnit authenticity | `Good signature` from key `D840 6D0D 8294 7747 2937 7831 4AA3 9408 6372 C20A`; SHA-256 `15714cd301c8d19377e8e5e5cd72712b8f921f4889621389f3a17344ddd2f1db` |
+| Configuration | The same `phpunit.xml` is accepted by PHPUnit 12.5.44 without warnings (3 suites, 266 tests). |
+
+Commands (from the project root):
+
+```bash
+tools/php83/php.exe -l <file>                     # syntax check with PHP 8.3
+tools/php83/php.exe tools/phpunit-12.phar         # full suite with PHP 8.3
+```
+
+Results:
+
+| Check | Result |
+|---|---|
+| `php -l` of all 70 project PHP files with PHP 8.3.36 | 0 errors |
+| Full suite, PHP 8.3.36 + PHPUnit 12.5.44, first run | 266 tests, 7 errors: all concurrency tests. On PHP 8.3, `proc_open()` on Windows passed the non-ASCII absolute project path incorrectly, so the worker script was not found. All other tests, including the HTTP tests, passed. |
+| Fix (test support only) | `tests/Support/ConcurrentWorkers.php` starts workers in the project root with a relative script path, as `HttpServer` already did. |
+| Full suite, PHP 8.3.36 + PHPUnit 12.5.44, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
+| Full suite, PHP 8.5.12 + PHPUnit 13.4.7, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
+| After both runs | `medasset_test` empty; `medasset_dev` unchanged (5 users, 6 equipment, 2 reports, 2 work orders) |
+
+In the PHP 8.3 run, the HTTP test servers and concurrency workers are
+started with `PHP_BINARY`, so the application itself was served by
+PHP 8.3 (built-in web server), using only `medasset_test`.
+
+**Limitations:**
+- PHP 8.3.36, not the FEUP's 8.3.6: same language version, different
+  bug-fix release.
+- Windows build and PHP's built-in web server, not the FEUP's Linux
+  server with Apache. The FEUP web (Apache) PHP version and configuration
+  are still unconfirmed; confirming them requires a page on the server,
+  which needs the developer's explicit authorization to publish.
+- The local PHP 8.3 needs commands to run from the project root, because
+  `php.ini` cannot contain the non-ASCII absolute path of this folder.
+- The FEUP PostgreSQL server version and database connection are still
+  unverified (access details pending from the course staff).
+
 ## Pending work
 
 These items are not done yet. No instructions for them are given
@@ -558,7 +648,7 @@ here until they are executed and verified.
 | Manual interface review (SPEC.md section 10.2) | The developer checked the main workflow and the dashboard values in a browser on 2026-11-19. Still pending: access refusals in the browser, keyboard use and focus, contrast, phone-sized layout, and the comparison with the Assignment 1 mockups (not in the project). |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
-| FEUP compatibility | PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions not verified. |
+| FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details pending from the course staff), and the private folder outside `public_html`. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

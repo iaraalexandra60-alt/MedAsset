@@ -63,9 +63,17 @@ final class HttpClient
             'timeout' => 10,
         ]]);
 
-        $content = @file_get_contents($this->baseUrl . '/' . ltrim($path, '/'), false, $context);
-        $rawHeaders = http_get_last_response_headers();
-        if ($content === false || $rawHeaders === null) {
+        // fopen() + stream_get_meta_data() work the same on every PHP 8
+        // version (http_get_last_response_headers() needs PHP 8.4, and
+        // $http_response_header is deprecated in PHP 8.5).
+        $stream = @fopen($this->baseUrl . '/' . ltrim($path, '/'), 'rb', false, $context);
+        if ($stream === false) {
+            throw new RuntimeException("HTTP request failed: {$method} {$path}");
+        }
+        $rawHeaders = stream_get_meta_data($stream)['wrapper_data'] ?? null;
+        $content = stream_get_contents($stream);
+        fclose($stream);
+        if ($content === false || !is_array($rawHeaders) || $rawHeaders === []) {
             throw new RuntimeException("HTTP request failed: {$method} {$path}");
         }
 

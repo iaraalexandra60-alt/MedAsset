@@ -19,7 +19,11 @@ use RuntimeException;
  */
 final class ConcurrentWorkers
 {
-    private const WORKER_SCRIPT = __DIR__ . '/concurrent_worker.php';
+    // Relative to the project root, which is the workers' working directory.
+    // A relative path avoids passing non-ASCII characters of the absolute
+    // project path on the command line (PHP 8.3 on Windows cannot).
+    private const WORKER_SCRIPT = 'tests/Support/concurrent_worker.php';
+    private const PROJECT_ROOT = __DIR__ . '/../..';
     private const POLL_INTERVAL_MICROSECONDS = 50_000;
 
     private readonly string $token;
@@ -50,7 +54,7 @@ final class ConcurrentWorkers
             $command,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
-            null,
+            self::PROJECT_ROOT,
             null,
             ['bypass_shell' => true]
         );

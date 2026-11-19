@@ -528,3 +528,42 @@ With the schema constraints, every completed work order has a
 technician, corrective actions and a completion timestamp, so record
 completeness is 100% whenever completed work orders exist. It is still
 calculated from the stored data as specified.
+
+## D015 — Supported PHP versions
+
+- Date: 2026-11-19
+- Status: Accepted
+
+### Context
+
+The local environment runs PHP 8.5.12. The developer confirmed over SSH
+that the FEUP command-line PHP is 8.3.6, with `pdo_pgsql`, `mbstring`
+and `session`. PHPUnit 13.4.7 requires PHP 8.4.1 or later.
+
+### Decision
+
+- The published application must run on PHP 8.2 or later and must not
+  use functions or syntax introduced in PHP 8.4 or 8.5 (for example
+  `mb_trim()`, `array_find()`, property hooks or asymmetric visibility).
+- The local test tools may require a newer PHP. PHPUnit 13.4.7 stays the
+  local test runner and is never deployed.
+- Test support code also avoids version-specific functions where a
+  portable alternative exists (the HTTP test client reads response
+  headers with `stream_get_meta_data()`).
+
+### Rationale
+
+The FEUP server, not the local machine, defines the production PHP
+version. Keeping the application on PHP 8.2 features leaves a margin
+below the confirmed 8.3.6.
+
+### Consequences
+
+- New code must be checked against PHP 8.3 before publication.
+- A local PHP 8.3.36 with PHPUnit 12.5.44 (both verified downloads,
+  Git-ignored) runs the full suite: `OK (266 tests, 1276 assertions)` on
+  2026-11-19. This is a local check, not a check of the FEUP server.
+- Test support starts child processes from the project root with relative
+  paths, because PHP 8.3 on Windows cannot pass non-ASCII absolute paths
+  to `proc_open()`.
+- The web (Apache) PHP version must still be confirmed on the server.

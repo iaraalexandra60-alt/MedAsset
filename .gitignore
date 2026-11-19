@@ -24,6 +24,10 @@ logs/
 *.phar
 *.phar.asc
 
+# Portable PHP builds used only for local compatibility checks
+# (for example, tools/php83/). See README.md.
+tools/php*/
+
 # Operating system files.
 Thumbs.db
 desktop.ini

@@ -7,6 +7,8 @@
  *
  *   submit_fault_report <user id> <equipment id>
  *   assign_work_order   <manager id> <work order id> <technician id>
+ *   start_intervention  <technician id> <work order id>
+ *   complete_work_order <technician id> <work order id> <corrective actions>
  *
  * Opens its own connection to the test database (after the usual
  * configuration check), identifies itself with the application name so
@@ -19,11 +21,14 @@ declare(strict_types=1);
 require __DIR__ . '/../bootstrap.php';
 
 use function MedAsset\assign_work_order;
+use function MedAsset\complete_work_order;
+use function MedAsset\start_intervention;
 use function MedAsset\submit_fault_report;
 use function MedAsset\Tests\Support\open_test_database;
 
 [, $operation, $applicationName] = $argv;
-$arguments = array_map('intval', array_slice($argv, 3));
+$rawArguments = array_slice($argv, 3);
+$arguments = array_map('intval', $rawArguments);
 
 $pdo = open_test_database();
 $pdo->exec("SET lock_timeout = '10s'");
@@ -50,6 +55,26 @@ $output = match ($operation) {
             'manager_id' => $managerId,
             'technician_id' => $technicianId,
             'assigned_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
+        ];
+    })(),
+    'start_intervention' => (function () use ($pdo, $arguments): array {
+        [$technicianId, $workOrderId] = $arguments;
+        $result = start_intervention($pdo, $technicianId, $workOrderId);
+        return [
+            'successful' => $result->isSuccessful(),
+            'error' => $result->error?->value,
+            'started_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
+        ];
+    })(),
+    'complete_work_order' => (function () use ($pdo, $arguments, $rawArguments): array {
+        [$technicianId, $workOrderId] = $arguments;
+        $correctiveActions = $rawArguments[2];
+        $result = complete_work_order($pdo, $technicianId, $workOrderId, $correctiveActions);
+        return [
+            'successful' => $result->isSuccessful(),
+            'error' => $result->error?->value,
+            'corrective_actions' => $correctiveActions,
+            'completed_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
         ];
     })(),
 };

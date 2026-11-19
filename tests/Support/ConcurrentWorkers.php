@@ -38,7 +38,7 @@ final class ConcurrentWorkers
         $this->token = 'medasset_concurrency_' . bin2hex(random_bytes(4));
     }
 
-    public function start(string $operation, int ...$arguments): void
+    public function start(string $operation, int|string ...$arguments): void
     {
         $name = $this->token . '_' . count($this->workers);
         $command = array_merge(

@@ -10,8 +10,8 @@ It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
 **Current stage:** local setup, database schema (test database only),
-and the fault report submission and work order assignment operations
-with their tests.
+and the fault report submission, assignment, start and completion
+operations with their tests.
 No screens, authentication or demonstration data exist yet.
 
 ## Project documents
@@ -272,10 +272,11 @@ php tools/phpunit.phar --testsuite Integration  # requires config/local.test.php
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-18, Git Bash):
-`OK (104 tests, 397 assertions)`, exit code 0.
+`OK (139 tests, 573 assertions)`, exit code 0.
 
-The implemented features are fault report submission and work order
-assignment, without screens. The other tests check infrastructure and
+The implemented features are fault report submission, work order
+assignment, and starting and completing the intervention, without
+screens. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -287,6 +288,9 @@ database constraints.
 | `Integration/FaultReportConcurrencyTest` (1 test) | Feature: concurrent submission | Two submissions in separate processes and connections, with overlapping transactions on the same equipment: exactly one creates the report and work order, the other is rejected as "equipment unavailable". |
 | `Integration/WorkOrderAssignmentTest` (15 tests) | Feature: work order assignment | Valid assignment records technician, manager, timestamp and "assigned" state together, with the timestamp not earlier than the report; the order appears in the technician's assigned work orders; unknown user, healthcare professional and technician rejected as assigning user; unknown user, healthcare professional and manager rejected as assignee; missing work order rejected; assigned, in progress, completed and approved orders rejected; repeated request and reassignment attempt keep the original assignment; assignment earlier than the report rejected. Every rejection leaves the work order unchanged. |
 | `Integration/WorkOrderAssignmentConcurrencyTest` (1 test) | Feature: concurrent assignment | Two managers assign the same open work order to different technicians from separate processes and connections: exactly one succeeds, the other is rejected as "invalid state", and the stored technician, manager and timestamp all belong to the winner. |
+| `Integration/WorkOrderInterventionTest` (32 tests) | Feature: start and completion | Start records "in progress" and `started_at` (not earlier than assignment); completion records the corrective actions (including additional problems), `completed_at` and "completed" without approval fields. Both reject an unknown user, a healthcare professional, a manager and another technician; a missing work order; invalid source states ("open" has no assigned technician and is rejected as not authorized); and timestamps earlier than the previous step. Completion rejects empty, whitespace-only, Unicode-whitespace and invalid UTF-8 corrective actions and returns the submitted text. Repeated requests keep the original timestamps and actions. Every rejection leaves the work order unchanged. |
+| `Integration/WorkOrderInterventionConcurrencyTest` (2 tests) | Feature: concurrent start and completion | The same transition requested twice at once from separate processes: exactly one succeeds, the other is rejected as "invalid state", and the stored timestamp (and corrective actions) belong to the winner. |
+| `Integration/MaintenanceWorkflowTest` (1 test) | Feature: workflow up to completion | Real operations in sequence: report, assign, start, complete. States and timestamps follow the workflow, the report link is preserved, and a new report for the same equipment is still rejected because the completed work order awaits approval. Not the full T08 (no approval or sessions yet). |
 
 `DatabaseConnectionTest` does not create, delete or change data. It
 sets its own session to `default_transaction_read_only = on`. The
@@ -294,7 +298,7 @@ shared application connection is not read-only.
 
 `SchemaConstraintsTest` creates temporary fictional rows inside a
 transaction that is rolled back after each test.
-The fault report and assignment tests create rows with unique
+The fault report, work order and workflow tests create rows with unique
 suffixes and delete exactly those rows afterwards; concurrency tests
 also terminate their worker processes.
 After a full run, all four tables contained 0 rows, with no temporary
@@ -307,6 +311,9 @@ Additional checks performed on 2026-11-18:
 | Submission concurrency test repeated 10 times | Passed 10/10. |
 | Both concurrency tests repeated 10 times (after the assignment was added) | Passed 10/10. |
 | Negative control: assignment `UPDATE` temporarily allowed on "assigned" orders in `src/data/work_orders.php`, then restored | 3 tests failed as expected (the concurrency test showed both assignments succeeding, the second overwriting the first). |
+| Negative control: assigned technician condition temporarily removed from the start `UPDATE`, then restored | 1 test failed as expected (start by another technician). |
+| Negative control: completion `UPDATE` temporarily allowed on "completed" orders, then restored | 4 tests failed as expected (the concurrency test showed both completions succeeding, the second overwriting the corrective actions). |
+| All three concurrency test classes repeated 10 times (after start and completion were added) | Passed 10/10. |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -326,8 +333,14 @@ Additional checks performed on 2026-11-18:
 | AC2.3 Technician and assignment timestamp recorded | `src/data/work_orders.php` | `WorkOrderAssignmentTest` | Covered |
 | Section 5.3 / D006 No reassignment; repeated requests keep the original | `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered |
 | T03 | | | Covered for the assignment operation, including concurrent attempts. The technician task list screen is pending. |
-| T06 | | | **Not complete.** Only the permission cases of fault submission and work order assignment are tested. Authentication, start, completion, approval, actions by another technician and the remaining transitions are pending. The permission matrix (SPEC.md section 8.3) is not fully covered. |
-| T04, T05, T07, T08 | | | Not implemented. |
+| Section 5.4 Only the assigned technician starts; "assigned" → "in progress" | `src/work_orders.php`, `src/data/work_orders.php` | `WorkOrderInterventionTest`, `WorkOrderInterventionConcurrencyTest` | Covered (operation level; sessions pending) |
+| AC3.1 / Section 5.5 / D007 Corrective actions mandatory, saved together with completion, no drafts, text returned on rejection | `src/work_orders.php`, `src/validation.php`, `src/data/work_orders.php` | `WorkOrderInterventionTest`, `WorkOrderInterventionConcurrencyTest` | Covered at operation level; redisplay in the form is pending |
+| AC3.2 Responsible technician and completion date recorded | `src/data/work_orders.php` | `WorkOrderInterventionTest`, `MaintenanceWorkflowTest` | Covered |
+| AC3.3 Completed work order linked to the original report | `src/data/work_orders.php` | `MaintenanceWorkflowTest` | Covered |
+| Section 5.7 Completed awaiting approval still blocks new reports | `src/data/fault_reports.php` | `FaultReportSubmissionTest`, `MaintenanceWorkflowTest` | Covered |
+| T04 | | | Covered for the start and completion operations, including concurrent requests. |
+| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start and completion only. Authentication, approval and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing and the dashboard, are pending. |
+| T05, T07, T08 | | | Not implemented. `MaintenanceWorkflowTest` covers the path up to completion only. |
 
 ## Pending work
 
@@ -338,10 +351,11 @@ here until they are executed and verified.
 |---|---|
 | Database schema on `medasset_dev` | Not applied. |
 | Fictional demonstration data | Not created. |
-| Application features other than fault submission and assignment (start, completion, approval, listings, dashboard) | Not implemented. |
+| Application features other than submission, assignment, start and completion (approval, listings, dashboard) | Not implemented. |
 | Screens, authentication and sessions | Not implemented. Fault submission currently receives the user identity from the caller (tests). |
 | Error logging for failed database operations | Not implemented. Failures return a generic message only. |
-| Feature tests T04, T05, T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
+| Feature tests T05, T07, T08 and the pending parts of T01, T03 and T06 |
+| Manual interface checks (SPEC.md section 10.2) | Not performed; there are no screens yet. | Not written (see Requirement coverage). |
 | Demonstration accounts | Setup procedure not defined yet. It will be documented here, without real passwords. |
 | Running the application locally | Not available yet. |
 | Assignment 1 mockups | Not included in the project folder. |

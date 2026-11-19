@@ -154,6 +154,20 @@ updated row and updates nothing. Assignment locks only the work order
 row, never the equipment row, so it cannot deadlock with transactions
 that follow the equipment-first lock order.
 
+Starting and completing the intervention follow the same pattern:
+- Start: one `UPDATE` restricted to `state = 'assigned'`,
+  `started_at IS NULL`, the assigned technician and
+  `assigned_at <= now()`; it records `started_at`.
+- Completion: one `UPDATE` restricted to `state = 'in_progress'`,
+  `corrective_actions IS NULL`, `completed_at IS NULL`, the assigned
+  technician and `started_at <= now()`; it records the corrective
+  actions and `completed_at` together. Approval columns are not set.
+
+When no row is updated, a read-only query reports the reason, checked
+in this order: missing work order, not the assigned technician
+(including "open" orders, which have none), unexpected state, and
+otherwise a previous timestamp later than now.
+
 Generate identifiers and event timestamps on the server.
 Store timestamps consistently in UTC and display them using
 the Europe/Lisbon time zone.
@@ -247,7 +261,7 @@ the same equipment. Concurrency tests run two operations in separate
 PHP processes (`tests/Support/ConcurrentWorkers.php` and
 `tests/Support/concurrent_worker.php`). A third "gate" connection
 holds the relevant row lock (equipment for submissions, work order for
-assignments) until PostgreSQL reports both operations waiting on it
+work order transitions) until PostgreSQL reports both operations waiting on it
 (`pg_stat_activity`), then releases it.
 Waits are bounded by time limits and database lock and statement
 timeouts; no arbitrary sleeps are used.

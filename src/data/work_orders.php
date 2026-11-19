@@ -17,9 +17,13 @@ namespace MedAsset\Data;
 use PDO;
 
 const OUTCOME_ASSIGNED = 'assigned';
+const OUTCOME_STARTED = 'started';
+const OUTCOME_COMPLETED = 'completed';
 const OUTCOME_WORK_ORDER_NOT_FOUND = 'work_order_not_found';
 const OUTCOME_INVALID_STATE = 'invalid_state';
 const OUTCOME_BEFORE_REPORT = 'before_report';
+const OUTCOME_NOT_ASSIGNED_TECHNICIAN = 'not_assigned_technician';
+const OUTCOME_BEFORE_PREVIOUS_STEP = 'before_previous_step';
 
 /**
  * Assigns an "open" work order: records the technician, the assigning
@@ -73,5 +77,96 @@ function assign_work_order_record(PDO $pdo, int $workOrderId, int $technicianId,
         $current === false => ['outcome' => OUTCOME_WORK_ORDER_NOT_FOUND],
         $current['state'] !== 'open' => ['outcome' => OUTCOME_INVALID_STATE],
         default => ['outcome' => OUTCOME_BEFORE_REPORT],
+    };
+}
+
+/**
+ * Starts the intervention: "assigned" -> "in_progress", recording
+ * started_at in the same statement. Only the assigned technician's
+ * request updates the row, and only once.
+ *
+ * Returns an array with an "outcome" key and, when started, "started_at".
+ */
+function start_work_order_record(PDO $pdo, int $workOrderId, int $technicianId): array
+{
+    $update = $pdo->prepare(
+        "UPDATE work_orders
+         SET state = 'in_progress',
+             started_at = now()
+         WHERE id = :id
+           AND state = 'assigned'
+           AND started_at IS NULL
+           AND assigned_technician_id = :technician_id
+           AND assigned_at <= now()
+         RETURNING started_at"
+    );
+    $update->execute(['id' => $workOrderId, 'technician_id' => $technicianId]);
+    $startedAt = $update->fetchColumn();
+
+    if ($startedAt !== false) {
+        return ['outcome' => OUTCOME_STARTED, 'started_at' => $startedAt];
+    }
+
+    return ['outcome' => find_technician_transition_rejection($pdo, $workOrderId, $technicianId, 'assigned')];
+}
+
+/**
+ * Completes the intervention: "in_progress" -> "completed", recording the
+ * corrective actions and completed_at in the same statement. Approval
+ * columns are not touched, so the work order stays pending.
+ * Only the assigned technician's request updates the row, and only once.
+ *
+ * Returns an array with an "outcome" key and, when completed, "completed_at".
+ */
+function complete_work_order_record(PDO $pdo, int $workOrderId, int $technicianId, string $correctiveActions): array
+{
+    $update = $pdo->prepare(
+        "UPDATE work_orders
+         SET state = 'completed',
+             corrective_actions = :corrective_actions,
+             completed_at = now()
+         WHERE id = :id
+           AND state = 'in_progress'
+           AND corrective_actions IS NULL
+           AND completed_at IS NULL
+           AND assigned_technician_id = :technician_id
+           AND started_at <= now()
+         RETURNING completed_at"
+    );
+    $update->execute([
+        'id' => $workOrderId,
+        'technician_id' => $technicianId,
+        'corrective_actions' => $correctiveActions,
+    ]);
+    $completedAt = $update->fetchColumn();
+
+    if ($completedAt !== false) {
+        return ['outcome' => OUTCOME_COMPLETED, 'completed_at' => $completedAt];
+    }
+
+    return ['outcome' => find_technician_transition_rejection($pdo, $workOrderId, $technicianId, 'in_progress')];
+}
+
+/**
+ * Explains why a technician transition updated no row, without changing
+ * anything. Checked in this order: the work order exists; the user is its
+ * assigned technician; it is in the expected state; otherwise the
+ * previous step's timestamp is later than now.
+ */
+function find_technician_transition_rejection(
+    PDO $pdo,
+    int $workOrderId,
+    int $technicianId,
+    string $expectedState
+): string {
+    $check = $pdo->prepare('SELECT state, assigned_technician_id FROM work_orders WHERE id = :id');
+    $check->execute(['id' => $workOrderId]);
+    $current = $check->fetch();
+
+    return match (true) {
+        $current === false => OUTCOME_WORK_ORDER_NOT_FOUND,
+        $current['assigned_technician_id'] !== $technicianId => OUTCOME_NOT_ASSIGNED_TECHNICIAN,
+        $current['state'] !== $expectedState => OUTCOME_INVALID_STATE,
+        default => OUTCOME_BEFORE_PREVIOUS_STEP,
     };
 }

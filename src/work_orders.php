@@ -14,11 +14,17 @@ use PDO;
 use PDOException;
 
 use function MedAsset\Data\assign_work_order_record;
+use function MedAsset\Data\complete_work_order_record;
 use function MedAsset\Data\find_user_role;
+use function MedAsset\Data\start_work_order_record;
 
 use const MedAsset\Data\OUTCOME_ASSIGNED;
+use const MedAsset\Data\OUTCOME_BEFORE_PREVIOUS_STEP;
 use const MedAsset\Data\OUTCOME_BEFORE_REPORT;
+use const MedAsset\Data\OUTCOME_COMPLETED;
 use const MedAsset\Data\OUTCOME_INVALID_STATE;
+use const MedAsset\Data\OUTCOME_NOT_ASSIGNED_TECHNICIAN;
+use const MedAsset\Data\OUTCOME_STARTED;
 use const MedAsset\Data\OUTCOME_WORK_ORDER_NOT_FOUND;
 
 /**
@@ -32,6 +38,8 @@ enum WorkOrderError: string
     case WorkOrderNotFound = 'work_order_not_found';
     case InvalidState = 'invalid_state';
     case BeforeFaultReport = 'before_fault_report';
+    case BeforePreviousStep = 'before_previous_step';
+    case InvalidCorrectiveActions = 'invalid_corrective_actions';
     case SaveFailed = 'save_failed';
 
     public function message(): string
@@ -42,6 +50,8 @@ enum WorkOrderError: string
             self::WorkOrderNotFound => 'The work order does not exist.',
             self::InvalidState => 'This action is not allowed in the current work order state.',
             self::BeforeFaultReport => 'The action cannot be recorded earlier than the fault report.',
+            self::BeforePreviousStep => 'The action cannot be recorded earlier than the previous step.',
+            self::InvalidCorrectiveActions => 'Enter the corrective actions performed.',
             self::SaveFailed => 'The work order could not be updated. Please try again.',
         };
     }
@@ -50,12 +60,17 @@ enum WorkOrderError: string
 /**
  * Result of a work order action: the recorded timestamp, or the reason
  * for rejection.
+ *
+ * On a rejected completion, $submittedText holds the corrective actions
+ * the technician entered, so the form can show them again. They are not
+ * stored in the database (there is no draft saving).
  */
 final readonly class WorkOrderActionResult
 {
     private function __construct(
         public ?WorkOrderError $error,
         public ?DateTimeImmutable $recordedAt = null,
+        public ?string $submittedText = null,
     ) {
     }
 
@@ -64,9 +79,9 @@ final readonly class WorkOrderActionResult
         return new self(null, $recordedAt);
     }
 
-    public static function rejected(WorkOrderError $error): self
+    public static function rejected(WorkOrderError $error, ?string $submittedText = null): self
     {
-        return new self($error);
+        return new self($error, null, $submittedText);
     }
 
     public function isSuccessful(): bool
@@ -105,4 +120,81 @@ function assign_work_order(PDO $pdo, int $managerId, int $workOrderId, int $tech
         OUTCOME_INVALID_STATE => WorkOrderActionResult::rejected(WorkOrderError::InvalidState),
         OUTCOME_BEFORE_REPORT => WorkOrderActionResult::rejected(WorkOrderError::BeforeFaultReport),
     };
+}
+
+/**
+ * Starts the intervention on an "assigned" work order (SPEC.md section 5.4).
+ *
+ * $technicianId identifies the signed-in user. The role is read from the
+ * database, and only the technician assigned to the work order can start it.
+ */
+function start_intervention(PDO $pdo, int $technicianId, int $workOrderId): WorkOrderActionResult
+{
+    try {
+        if (find_user_role($pdo, $technicianId) !== ROLE_MAINTENANCE_TECHNICIAN) {
+            return WorkOrderActionResult::rejected(WorkOrderError::NotAuthorized);
+        }
+
+        $result = start_work_order_record($pdo, $workOrderId, $technicianId);
+    } catch (PDOException) {
+        return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed);
+    }
+
+    return technician_transition_result($result, 'started_at');
+}
+
+/**
+ * Completes an "in progress" work order with the corrective actions
+ * (SPEC.md section 5.5, decision D007).
+ *
+ * The corrective actions and the completion are saved together; there is
+ * no draft saving. A rejected completion changes nothing and returns the
+ * submitted text so the form can show it again. Approval fields are not
+ * set: the completed work order stays pending until a manager approves it.
+ */
+function complete_work_order(
+    PDO $pdo,
+    int $technicianId,
+    int $workOrderId,
+    string $correctiveActions
+): WorkOrderActionResult {
+    try {
+        if (find_user_role($pdo, $technicianId) !== ROLE_MAINTENANCE_TECHNICIAN) {
+            return WorkOrderActionResult::rejected(WorkOrderError::NotAuthorized, $correctiveActions);
+        }
+        if (!has_meaningful_text($correctiveActions)) {
+            return WorkOrderActionResult::rejected(WorkOrderError::InvalidCorrectiveActions, $correctiveActions);
+        }
+
+        $result = complete_work_order_record($pdo, $workOrderId, $technicianId, $correctiveActions);
+    } catch (PDOException) {
+        return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed, $correctiveActions);
+    }
+
+    return technician_transition_result($result, 'completed_at', $correctiveActions);
+}
+
+/**
+ * Maps the data layer outcome of a technician transition to a result.
+ */
+function technician_transition_result(
+    array $result,
+    string $timestampKey,
+    ?string $submittedText = null
+): WorkOrderActionResult {
+    $error = match ($result['outcome']) {
+        OUTCOME_STARTED, OUTCOME_COMPLETED => null,
+        OUTCOME_WORK_ORDER_NOT_FOUND => WorkOrderError::WorkOrderNotFound,
+        OUTCOME_NOT_ASSIGNED_TECHNICIAN => WorkOrderError::NotAuthorized,
+        OUTCOME_INVALID_STATE => WorkOrderError::InvalidState,
+        OUTCOME_BEFORE_PREVIOUS_STEP => WorkOrderError::BeforePreviousStep,
+    };
+
+    if ($error !== null) {
+        return WorkOrderActionResult::rejected($error, $submittedText);
+    }
+
+    return WorkOrderActionResult::recorded(
+        new DateTimeImmutable($result[$timestampKey], new DateTimeZone('UTC'))
+    );
 }

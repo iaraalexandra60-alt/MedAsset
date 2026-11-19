@@ -27,6 +27,7 @@ review is still pending.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Technical structure, locking procedure, security, testing and environment requirements. |
 | [DECISIONS.md](DECISIONS.md) | Recorded decisions and their reasons. |
 | [CLAUDE.md](CLAUDE.md) | Instructions for the coding agent. |
+| [MANUAL_REVIEW.md](MANUAL_REVIEW.md) | Manual interface checks per screen (SPEC.md section 10.2): action, expected result, automated evidence, observed result and status. |
 
 ## Verified setup
 
@@ -645,7 +646,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Manual interface review (SPEC.md section 10.2) | The developer checked the main workflow and the dashboard values in a browser on 2026-11-19. Still pending: access refusals in the browser, keyboard use and focus, contrast, phone-sized layout, and the comparison with the Assignment 1 mockups (not in the project). |
+| Manual interface review (SPEC.md section 10.2) | Checklist in [MANUAL_REVIEW.md](MANUAL_REVIEW.md). Done by the developer on 2026-11-19: main workflow and dashboard values. Still pending: access refusals in the browser, keyboard use and focus, contrast, phone-sized layout, validation messages in the browser, and the comparison with the Assignment 1 mockups (not in the project). |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
 | FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details pending from the course staff), and the private folder outside `public_html`. |

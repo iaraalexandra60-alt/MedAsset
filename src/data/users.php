@@ -50,3 +50,17 @@ function find_user_by_id(PDO $pdo, int $userId): ?array
 
     return $user === false ? null : $user;
 }
+
+/**
+ * Users who can be assigned to work orders (SPEC.md section 8.2:
+ * only Maintenance Technicians), ordered by name.
+ *
+ * @return list<array{id: int, full_name: string}>
+ */
+function list_users_with_role(PDO $pdo, string $role): array
+{
+    $statement = $pdo->prepare('SELECT id, full_name FROM users WHERE role = :role ORDER BY full_name, id');
+    $statement->execute(['role' => $role]);
+
+    return $statement->fetchAll();
+}

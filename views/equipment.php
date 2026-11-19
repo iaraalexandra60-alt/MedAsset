@@ -8,6 +8,7 @@
 
 use MedAsset\Availability;
 
+use function MedAsset\can_view_work_order;
 use function MedAsset\Web\e;
 use function MedAsset\Web\local_datetime;
 use function MedAsset\Web\page_url;
@@ -60,7 +61,13 @@ $isAvailable = $details['availability'] === Availability::Available;
                     </dl>
 
                     <?php if ($entry['work_order_id'] !== null): ?>
-                        <h4>Work order #<?= e($entry['work_order_id']) ?></h4>
+                        <h4>
+                            <?php if (can_view_work_order($currentUser, $entry)): ?>
+                                <a href="<?= e(page_url('work-order') . '&id=' . $entry['work_order_id']) ?>">Work order #<?= e($entry['work_order_id']) ?></a>
+                            <?php else: ?>
+                                Work order #<?= e($entry['work_order_id']) ?>
+                            <?php endif; ?>
+                        </h4>
                         <dl class="details">
                             <dt>State</dt>
                             <dd>

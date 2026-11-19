@@ -90,6 +90,12 @@ Implemented routes (`src/web/handlers.php`):
 | `equipment&id=N` | GET | All three roles (details and maintenance history) |
 | `report&id=N` | GET form, POST submit | Healthcare Professionals |
 | `report-confirmation&id=N` | GET | The user who submitted the report |
+| `work-orders` | GET | Managers (all work orders) and technicians (their assigned work orders) |
+| `work-order&id=N` | GET | Managers, and the technician assigned to that work order |
+| `work-order-assign&id=N` | POST | Managers (`assign_work_order()`) |
+| `work-order-start&id=N` | POST | The assigned technician (`start_intervention()`) |
+| `work-order-complete&id=N` | POST | The assigned technician (`complete_work_order()`) |
+| `work-order-approve&id=N` | POST | Any manager (`approve_work_order()`) |
 
 Any other value returns 404; an unsupported method returns 405.
 Handlers check the session, the CSRF token and the screen permission,

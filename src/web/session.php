@@ -90,6 +90,23 @@ function sign_out(): void
     session_destroy();
 }
 
+/**
+ * Stores a one-time confirmation message, shown on the next page
+ * (after a post/redirect/get).
+ */
+function set_flash(string $message): void
+{
+    $_SESSION['flash'] = $message;
+}
+
+function take_flash(): ?string
+{
+    $message = $_SESSION['flash'] ?? null;
+    unset($_SESSION['flash']);
+
+    return is_string($message) ? $message : null;
+}
+
 function signed_in_user_id(): ?int
 {
     $userId = $_SESSION['user_id'] ?? null;

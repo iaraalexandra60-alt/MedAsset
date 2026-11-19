@@ -8,8 +8,13 @@
  * @var array|null $currentUser Signed-in user, or null.
  */
 
+use function MedAsset\role_can;
 use function MedAsset\Web\e;
 use function MedAsset\Web\page_url;
+
+use const MedAsset\PERMISSION_VIEW_INVENTORY;
+use const MedAsset\PERMISSION_VIEW_WORK_ORDERS;
+use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -25,7 +30,12 @@ use function MedAsset\Web\page_url;
         <span class="brand">MedAsset</span>
         <?php if ($currentUser !== null): ?>
             <nav class="main-nav" aria-label="Main navigation">
-                <a href="<?= e(page_url('inventory')) ?>">Equipment Inventory</a>
+                <?php if (role_can($currentUser['role'], PERMISSION_VIEW_INVENTORY)): ?>
+                    <a href="<?= e(page_url('inventory')) ?>">Equipment Inventory</a>
+                <?php endif; ?>
+                <?php if (role_can($currentUser['role'], PERMISSION_VIEW_WORK_ORDERS)): ?>
+                    <a href="<?= e(page_url('work-orders')) ?>"><?= $currentUser['role'] === ROLE_MAINTENANCE_TECHNICIAN ? 'My Work Orders' : 'Work Orders' ?></a>
+                <?php endif; ?>
             </nav>
             <div class="user-box">
                 <span class="user-box__name"><?= e($currentUser['full_name']) ?></span>

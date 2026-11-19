@@ -373,3 +373,28 @@ a.button {
         margin-bottom: 0.5rem;
     }
 }
+
+/* Work orders */
+
+.panel--spaced {
+    margin-top: 1rem;
+}
+
+.main-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+.form select {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-muted);
+    border-radius: 0.25rem;
+    margin-bottom: 0.5rem;
+    background: var(--color-surface);
+}
+
+.panel--form .form + .form {
+    margin-top: 1rem;
+}

@@ -106,6 +106,7 @@ function list_equipment_history(PDO $pdo, int $equipmentId): array
                 reporter.full_name AS reported_by,
                 w.id AS work_order_id,
                 w.state,
+                w.assigned_technician_id,
                 w.assigned_at,
                 technician.full_name AS technician,
                 assigner.full_name AS assigned_by,

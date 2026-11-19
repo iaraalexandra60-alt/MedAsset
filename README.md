@@ -14,8 +14,9 @@ assignment, start, completion and return-to-service approval) and
 derived availability are implemented and tested. The first browser
 version provides sign-in, sign-out, the equipment inventory, equipment
 details with maintenance history, and fault reporting, with a
-provisional layout. The work order, technician task list and dashboard
-screens are not implemented yet.
+provisional layout, plus the work order screens: the manager list with
+assignment and approval, and the technician task list with start and
+completion. The dashboard is not implemented yet.
 
 ## Project documents
 
@@ -342,6 +343,15 @@ Local addresses (development server):
 - Sign-in and inventory: `http://127.0.0.1:8000/`
 - Equipment details: `http://127.0.0.1:8000/index.php?page=equipment&id=<id>` (open them from the inventory)
 - Fault reporting: the "Report fault" button on the details of an available item (Healthcare Professional only)
+- Work orders: `http://127.0.0.1:8000/index.php?page=work-orders` (managers: all work orders; technicians: "My Work Orders")
+
+Work order screens on the development server, GET requests only
+(2026-11-19): `demo.manager1` sees the list with work order #1 and the
+assignment form (200); `demo.technician1` sees an empty task list and
+gets 403 on work order #1, which is not assigned to them;
+`demo.nurse` gets 403 on both. The navigation shows "Work Orders" for
+managers, "My Work Orders" for technicians and only the inventory for
+healthcare professionals. `medasset_dev` row counts were unchanged.
 
 **Not verified:** the visual result in a browser (no browser was
 available to the agent), keyboard use and focus, contrast, and
@@ -378,11 +388,11 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-19, Git Bash):
-`OK (213 tests, 982 assertions)`, exit code 0.
+`OK (244 tests, 1171 assertions)`, exit code 0.
 
 The implemented features are the workflow operations and derived
 availability, plus sign-in, sign-out, the inventory, equipment details
-with history, and the fault reporting form. The other tests check infrastructure and
+with history, the fault reporting form and the work order screens. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -404,6 +414,9 @@ database constraints.
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
 | `Http/EquipmentDetailHttpTest` (11 tests) | HTTP: equipment details and history | Each role sees code, department, location, derived availability and the history (newest first) with reporter, technician, managers, corrective actions and Lisbon times; two completed work orders show the same "Completed" state with "Awaiting approval" or "Return to service approved"; "Report fault" only for Healthcare Professionals on available equipment, the pending message otherwise; empty history message; missing or invalid ids return 404; authentication required; HTML in descriptions and corrective actions is escaped. |
 | `Http/FaultReportHttpTest` (15 tests) | HTTP: fault reporting | Sign-in → inventory → details → form → submit → 303 → confirmation with the report and work order ids; exactly one linked report and "open" work order; reloading the confirmation creates nothing; details and inventory then show Unavailable. Managers and technicians get 403 on the form and on direct POST; unauthenticated requests are redirected; the reporter comes from the session, not from submitted ids; the confirmation is only shown to the reporter; invalid CSRF token (400), missing equipment (404) and invalid descriptions (422) create nothing and keep the description; a second report (409) and a stale form submitted after another report are rejected with the pending explanation; HTML in the description is stored as text and shown escaped. |
+| `Http/WorkOrderManagerHttpTest` (16 tests) | HTTP: manager work order screens | The list shows every work order with work order id, equipment code and name, state, assigned technician ("Not assigned" when none) and approval label; healthcare professionals get 403 on the list and details and see no work order link; missing or invalid ids return 404. Assignment offers only technicians, records the technician and the manager from the session, shows a one-time confirmation and no reassignment form; a repeated assignment (409), an assignee who is a healthcare professional, a manager or a missing user (422), a technician (403) and an invalid CSRF token (400) change nothing. A different manager approves: state stays "Completed", approver and Available shown; an approval sent from a page opened before another manager's approval returns 409 "already approved"; approval of open, assigned or in-progress orders (409) and by a technician (403) changes nothing. |
+| `Http/WorkOrderTechnicianHttpTest` (14 tests) | HTTP: technician screens | "My Work Orders" lists only the user's work orders; empty list message; 403 on another technician's work order. Start records "In progress" with a one-time confirmation; a repeated start returns 409 and keeps the timestamp. Another technician (403), a manager and a healthcare professional (403) cannot start or complete. Completion records the corrective actions and shows "Awaiting approval" and Unavailable; empty or whitespace actions return 422, keep the text in the form and save no draft; an invalid CSRF token keeps the (escaped) text; a repeated completion returns 409 and keeps the original actions. |
+| `Http/MaintenanceWorkflowHttpTest` (1 test) | HTTP: complete workflow (T08 criteria) | Five separate sessions (healthcare professional, two managers, two technicians) use only routes and forms, each with its own CSRF token: report → assign → start → complete → approval by the other manager. Availability shown on the details page: Available, Unavailable from the report until approval, Available after approval. The other technician gets 403; the task list shows the order only to the assigned technician; the report form is not offered while awaiting approval. After sign-out and sign-in the results are still shown. A later report is accepted and the history keeps the earlier report, corrective actions and approval. |
 | `Http/InventoryHttpTest` (5 tests) | HTTP: inventory | Each role sees the inventory with its role label, the five columns, department and location, and the derived availability as text and colour class (no work order, completed awaiting approval, approved); equipment text is HTML-escaped; POST is not allowed. |
 | `Integration/MaintenanceWorkflowTest` (1 test) | Integration: complete workflow without sessions | Real operations in sequence: report, assign, start, complete, approve, new report. Availability is Available before the report, Unavailable from the report until approval (a report while awaiting approval is rejected), Available after approval, and Unavailable again after the new report. Timestamps follow the workflow order and the earlier work order stays unchanged in the history. **Not T08**, which requires separate user sessions through the interface. |
 
@@ -435,6 +448,7 @@ Additional checks performed on 2026-11-18:
 | Negative control: CSRF check of sign-in and session id regeneration temporarily disabled, then restored | 4 HTTP tests failed as expected (session id unchanged after sign-in; sign-in accepted without, with a wrong, and with another session's CSRF token). |
 | After the full suite | No PHP built-in server process left running. |
 | Negative control: CSRF check of the fault reporting POST temporarily disabled, then restored | The CSRF test failed as expected. |
+| Negative control: work order visibility temporarily allowed for every technician, then restored | The "another technician's work order" test failed as expected; that technician's actions stayed rejected by the operations (ownership is also checked there). |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -450,10 +464,10 @@ Additional checks performed on 2026-11-18:
 | T01 | | | Partly covered: creation, IDs and timestamp, invalid input. Visibility to managers pending. |
 | T02 | | | Covered for the submission operation: all pending states, approved history, repeated and simultaneous submissions. |
 | AC2.1 Only managers assign, only "open" orders | `src/work_orders.php`, `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered (operation level; sessions pending) |
-| AC2.2 Order appears in the technician's task list | `src/data/work_orders.php` | `WorkOrderAssignmentTest` (stored technician queried) | Data covered; the task list query and screen are pending |
+| AC2.2 Order appears in the technician's task list | `src/data/work_orders.php`, `views/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderTechnicianHttpTest`, `MaintenanceWorkflowHttpTest` | Covered (HTTP) |
 | AC2.3 Technician and assignment timestamp recorded | `src/data/work_orders.php` | `WorkOrderAssignmentTest` | Covered |
 | Section 5.3 / D006 No reassignment; repeated requests keep the original | `src/data/work_orders.php` | `WorkOrderAssignmentTest`, `WorkOrderAssignmentConcurrencyTest` | Covered |
-| T03 | | | Covered for the assignment operation, including concurrent attempts. The technician task list screen is pending. |
+| T03 | | | Covered: assignment operation (including concurrent attempts), assignment screen and technician task list (HTTP). |
 | Section 5.4 Only the assigned technician starts; "assigned" → "in progress" | `src/work_orders.php`, `src/data/work_orders.php` | `WorkOrderInterventionTest`, `WorkOrderInterventionConcurrencyTest` | Covered (operation level; sessions pending) |
 | AC3.1 / Section 5.5 / D007 Corrective actions mandatory, saved together with completion, no drafts, text returned on rejection | `src/work_orders.php`, `src/validation.php`, `src/data/work_orders.php` | `WorkOrderInterventionTest`, `WorkOrderInterventionConcurrencyTest` | Covered at operation level; redisplay in the form is pending |
 | AC3.2 Responsible technician and completion date recorded | `src/data/work_orders.php` | `WorkOrderInterventionTest`, `MaintenanceWorkflowTest` | Covered |
@@ -472,9 +486,10 @@ Additional checks performed on 2026-11-18:
 | Section 7.2 / 8.2 Maintenance history readable by all roles; approval shown separately from the state | `src/data/equipment.php`, `src/equipment.php`, `views/equipment.php` | `EquipmentDetailHttpTest` | Covered by HTML checks |
 | Section 7.3 Fault reporting form, server validation, preserved description, confirmation with ids and timestamp | `src/web/handlers.php` (calls `submit_fault_report()`), `views/report_form.php`, `views/report_confirmation.php` | `FaultReportHttpTest` | Covered by HTML checks |
 | AC1.4 Clear explanation of a rejected submission in the interface | `views/report_form.php`, `views/equipment.php` | `FaultReportHttpTest`, `EquipmentDetailHttpTest` | Covered |
-| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval at operation level; through HTTP, authentication, CSRF and protected access are tested for sign-in, sign-out, the inventory, equipment details and fault reporting. The work order, task list and dashboard entries of the permission matrix (SPEC.md section 8.3) are pending. |
+| Section 7.4 Work order list, details, manager and technician actions, approval shown separately | `src/web/handlers.php` (calls the operations), `src/work_orders.php`, `views/work_orders.php`, `views/work_order.php` | `WorkOrderManagerHttpTest`, `WorkOrderTechnicianHttpTest` | Covered by HTML checks. The SPEC defines no list filters, so none were added. |
+| T06 | | | **Not complete.** Compared with the exact criteria: invalid credentials — covered (HTTP); operations not permitted by the matrix — covered for every implemented entry (fault reports by managers and technicians, assignment and approval by technicians, start and completion by managers, healthcare professionals and another technician, work order screens for healthcare professionals), at operation and HTTP level; actions by another technician — covered; reassignment attempts — covered; invalid state transitions — covered; repeated actions preserve timestamps and outcomes — covered. Missing: the "View the dashboard" entry (manager only), because the dashboard is not implemented. |
 | T07 | | | **Not complete.** The derived availability, inventory and equipment details are tested; dashboard counts and indicators are pending. |
-| T08 | | | **Pending.** The browser flow covers only sign-in, inventory, details and fault reporting. Assignment, start, completion and approval screens are missing. `MaintenanceWorkflowTest` is an integration test of the operations without sessions. |
+| T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. It is an automated HTTP test: the same workflow has not been performed in a real browser. `MaintenanceWorkflowTest` is the operation-level integration test. |
 
 ## Pending work
 
@@ -483,7 +498,8 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Work order screens (list, details, assignment, start, completion, approval), technician task list and dashboard | Not implemented. These workflow operations exist but are not yet reachable from the browser. |
+| Dashboard (SPEC.md section 7.5) | Not implemented. |
+| Workflow performed in a real browser | Not done. All interface evidence so far comes from automated HTTP tests and HTML checks. |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Feature tests T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
 | Manual interface checks (SPEC.md section 10.2) | Not performed: visual result, keyboard and focus, contrast and phone-sized layout are not verified. |

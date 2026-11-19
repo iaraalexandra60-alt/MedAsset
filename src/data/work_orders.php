@@ -258,3 +258,67 @@ function find_approval_rejection(PDO $pdo, int $workOrderId): string
         default => OUTCOME_BEFORE_PREVIOUS_STEP,
     };
 }
+
+/**
+ * Lists work orders for the work order screens (SPEC.md section 7.4),
+ * newest report first, in one query. With $technicianId, only the work
+ * orders assigned to that technician.
+ *
+ * @return list<array<string, mixed>>
+ */
+function list_work_orders(PDO $pdo, ?int $technicianId = null): array
+{
+    $sql = 'SELECT w.id, w.state, w.approved_at, w.assigned_technician_id,
+                   e.id AS equipment_id, e.code AS equipment_code, e.name AS equipment_name,
+                   technician.full_name AS technician,
+                   f.submitted_at
+            FROM work_orders w
+            JOIN fault_reports f ON f.id = w.fault_report_id
+            JOIN equipment e ON e.id = f.equipment_id
+            LEFT JOIN users technician ON technician.id = w.assigned_technician_id';
+    $parameters = [];
+    if ($technicianId !== null) {
+        $sql .= ' WHERE w.assigned_technician_id = :technician_id';
+        $parameters['technician_id'] = $technicianId;
+    }
+    $sql .= ' ORDER BY f.submitted_at DESC, w.id DESC';
+
+    $statement = $pdo->prepare($sql);
+    $statement->execute($parameters);
+
+    return $statement->fetchAll();
+}
+
+/**
+ * One work order with its equipment (including the derived pending
+ * status), fault report and responsible users, or null.
+ *
+ * @return array<string, mixed>|null
+ */
+function find_work_order_details(PDO $pdo, int $workOrderId): ?array
+{
+    $statement = $pdo->prepare(
+        'SELECT w.id, w.state, w.assigned_technician_id, w.assigned_at, w.started_at,
+                w.corrective_actions, w.completed_at, w.approved_at,
+                technician.full_name AS technician,
+                assigner.full_name AS assigned_by,
+                approver.full_name AS approved_by,
+                f.id AS fault_report_id, f.description, f.submitted_at,
+                reporter.full_name AS reported_by,
+                e.id AS equipment_id, e.code AS equipment_code, e.name AS equipment_name,
+                e.department, e.location, '
+        . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS equipment_has_pending_work_order
+         FROM work_orders w
+         JOIN fault_reports f ON f.id = w.fault_report_id
+         JOIN users reporter ON reporter.id = f.reported_by_user_id
+         JOIN equipment e ON e.id = f.equipment_id
+         LEFT JOIN users technician ON technician.id = w.assigned_technician_id
+         LEFT JOIN users assigner ON assigner.id = w.assigned_by_manager_id
+         LEFT JOIN users approver ON approver.id = w.approved_by_manager_id
+         WHERE w.id = :id'
+    );
+    $statement->execute(['id' => $workOrderId]);
+    $details = $statement->fetch();
+
+    return $details === false ? null : $details;
+}

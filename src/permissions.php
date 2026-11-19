@@ -15,6 +15,7 @@ namespace MedAsset;
 const PERMISSION_VIEW_INVENTORY = 'view_inventory';
 const PERMISSION_VIEW_EQUIPMENT_DETAILS = 'view_equipment_details';
 const PERMISSION_REPORT_FAULT = 'report_fault';
+const PERMISSION_VIEW_WORK_ORDERS = 'view_work_orders';
 
 const PERMISSION_ROLES = [
     // SPEC.md sections 7.2 and 8.3: all three roles view the inventory.
@@ -33,6 +34,13 @@ const PERMISSION_ROLES = [
     // fault reporting form. submit_fault_report() checks the role again.
     PERMISSION_REPORT_FAULT => [
         ROLE_HEALTHCARE_PROFESSIONAL,
+    ],
+    // SPEC.md sections 7.4 and 8.3: managers view all work orders;
+    // technicians view their own task list. Each action is checked
+    // again by its operation (role, ownership and state).
+    PERMISSION_VIEW_WORK_ORDERS => [
+        ROLE_CLINICAL_ENGINEERING_MANAGER,
+        ROLE_MAINTENANCE_TECHNICIAN,
     ],
 ];
 

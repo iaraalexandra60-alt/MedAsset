@@ -16,19 +16,33 @@ use PDO;
 
 use MedAsset\Availability;
 use MedAsset\FaultReportError;
+use MedAsset\WorkOrderActionResult;
+use MedAsset\WorkOrderError;
 
+use function MedAsset\approve_work_order;
+use function MedAsset\assign_work_order;
+use function MedAsset\assignable_technicians;
 use function MedAsset\authenticate_user;
+use function MedAsset\can_view_work_order;
+use function MedAsset\complete_work_order;
 use function MedAsset\Data\find_user_by_id;
 use function MedAsset\equipment_details;
 use function MedAsset\fault_report_confirmation;
 use function MedAsset\list_inventory;
+use function MedAsset\offered_work_order_actions;
 use function MedAsset\role_can;
 use function MedAsset\role_label;
+use function MedAsset\start_intervention;
 use function MedAsset\submit_fault_report;
+use function MedAsset\visible_work_orders;
+use function MedAsset\work_order_details;
 
 use const MedAsset\PERMISSION_REPORT_FAULT;
 use const MedAsset\PERMISSION_VIEW_EQUIPMENT_DETAILS;
 use const MedAsset\PERMISSION_VIEW_INVENTORY;
+use const MedAsset\PERMISSION_VIEW_WORK_ORDERS;
+use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
+use const MedAsset\WORK_ORDER_ACTION_ASSIGN;
 
 const ROUTES = [
     'login' => ['GET' => 'show_sign_in', 'POST' => 'handle_sign_in'],
@@ -37,6 +51,12 @@ const ROUTES = [
     'equipment' => ['GET' => 'show_equipment'],
     'report' => ['GET' => 'show_fault_report_form', 'POST' => 'handle_fault_report'],
     'report-confirmation' => ['GET' => 'show_fault_report_confirmation'],
+    'work-orders' => ['GET' => 'show_work_orders'],
+    'work-order' => ['GET' => 'show_work_order'],
+    'work-order-assign' => ['POST' => 'handle_assign_work_order'],
+    'work-order-start' => ['POST' => 'handle_start_intervention'],
+    'work-order-complete' => ['POST' => 'handle_complete_work_order'],
+    'work-order-approve' => ['POST' => 'handle_approve_work_order'],
 ];
 
 const MAX_USERNAME_LENGTH = 50;
@@ -334,4 +354,174 @@ function render_forbidden(array $user): void
 function render_not_found(array $user, string $message): void
 {
     render('error', ['title' => 'Not found', 'message' => $message, 'currentUser' => $user], 404);
+}
+
+// ---- Work orders (SPEC.md section 7.4) ------------------------------------
+
+function show_work_orders(callable $openDatabase): void
+{
+    $pdo = $openDatabase();
+    $user = require_user_with_permission($pdo, PERMISSION_VIEW_WORK_ORDERS);
+    if ($user === null) {
+        return;
+    }
+
+    render('work_orders', [
+        'title' => $user['role'] === ROLE_MAINTENANCE_TECHNICIAN ? 'My Work Orders' : 'Work Orders',
+        'currentUser' => $user,
+        'workOrders' => visible_work_orders($pdo, $user),
+    ]);
+}
+
+function show_work_order(callable $openDatabase): void
+{
+    $pdo = $openDatabase();
+    $user = require_user_with_permission($pdo, PERMISSION_VIEW_WORK_ORDERS);
+    if ($user === null) {
+        return;
+    }
+
+    render_work_order_page($pdo, $user, requested_id(), flash: take_flash());
+}
+
+function handle_assign_work_order(callable $openDatabase): void
+{
+    $technicianId = is_string($_POST['technician_id'] ?? null) && ctype_digit($_POST['technician_id'])
+        ? (int) $_POST['technician_id']
+        : 0;
+
+    run_work_order_action(
+        $openDatabase,
+        fn (\PDO $pdo, array $user, int $id): WorkOrderActionResult => assign_work_order($pdo, $user['id'], $id, $technicianId),
+        'The work order was assigned.'
+    );
+}
+
+function handle_start_intervention(callable $openDatabase): void
+{
+    run_work_order_action(
+        $openDatabase,
+        fn (\PDO $pdo, array $user, int $id): WorkOrderActionResult => start_intervention($pdo, $user['id'], $id),
+        'The intervention was started.'
+    );
+}
+
+function handle_complete_work_order(callable $openDatabase): void
+{
+    $correctiveActions = is_string($_POST['corrective_actions'] ?? null) ? $_POST['corrective_actions'] : '';
+
+    run_work_order_action(
+        $openDatabase,
+        fn (\PDO $pdo, array $user, int $id): WorkOrderActionResult => complete_work_order($pdo, $user['id'], $id, $correctiveActions),
+        'The work order was completed. The equipment remains unavailable until return to service is approved.',
+        $correctiveActions
+    );
+}
+
+function handle_approve_work_order(callable $openDatabase): void
+{
+    run_work_order_action(
+        $openDatabase,
+        fn (\PDO $pdo, array $user, int $id): WorkOrderActionResult => approve_work_order($pdo, $user['id'], $id),
+        'Return to service was approved. The equipment is available.'
+    );
+}
+
+/**
+ * Common flow of every work order action: signed-in user from the
+ * session, CSRF check, the business operation (which checks role,
+ * ownership and current state), then post/redirect/get on success or the
+ * current work order with the reason on failure.
+ *
+ * @param callable(\PDO, array, int): WorkOrderActionResult $operation
+ */
+function run_work_order_action(
+    callable $openDatabase,
+    callable $operation,
+    string $successMessage,
+    string $submittedText = ''
+): void {
+    $pdo = $openDatabase();
+    $user = require_signed_in_user($pdo);
+    if ($user === null) {
+        return;
+    }
+    $workOrderId = requested_id();
+
+    if (!is_valid_csrf_token($_POST['csrf_token'] ?? null)) {
+        render_work_order_page($pdo, $user, $workOrderId, EXPIRED_FORM_MESSAGE, 400, $submittedText);
+        return;
+    }
+    if ($workOrderId === null) {
+        render_not_found($user, 'The requested work order does not exist.');
+        return;
+    }
+
+    $result = $operation($pdo, $user, $workOrderId);
+    if ($result->isSuccessful()) {
+        set_flash($successMessage);
+        redirect(page_url('work-order') . '&id=' . $workOrderId);
+        return;
+    }
+
+    match ($result->error) {
+        WorkOrderError::NotAuthorized => render_forbidden($user),
+        WorkOrderError::WorkOrderNotFound => render_not_found($user, 'The requested work order does not exist.'),
+        default => render_work_order_page(
+            $pdo,
+            $user,
+            $workOrderId,
+            $result->error->message(),
+            work_order_error_status($result->error),
+            $result->submittedText ?? $submittedText
+        ),
+    };
+}
+
+function work_order_error_status(WorkOrderError $error): int
+{
+    return match ($error) {
+        WorkOrderError::NotAuthorized => 403,
+        WorkOrderError::WorkOrderNotFound => 404,
+        WorkOrderError::InvalidTechnician, WorkOrderError::InvalidCorrectiveActions => 422,
+        WorkOrderError::InvalidState, WorkOrderError::AlreadyApproved,
+        WorkOrderError::BeforeFaultReport, WorkOrderError::BeforePreviousStep => 409,
+        WorkOrderError::SaveFailed => 500,
+    };
+}
+
+/**
+ * Renders the work order with its current data, or 404/403 when it does
+ * not exist or the user may not view it.
+ */
+function render_work_order_page(
+    \PDO $pdo,
+    array $user,
+    ?int $workOrderId,
+    ?string $error = null,
+    int $status = 200,
+    string $correctiveActions = '',
+    ?string $flash = null
+): void {
+    $workOrder = $workOrderId === null ? null : work_order_details($pdo, $workOrderId);
+    if ($workOrder === null) {
+        render_not_found($user, 'The requested work order does not exist.');
+        return;
+    }
+    if (!can_view_work_order($user, $workOrder)) {
+        render_forbidden($user);
+        return;
+    }
+
+    $actions = offered_work_order_actions($user, $workOrder);
+    render('work_order', [
+        'title' => 'Work order #' . $workOrder['id'],
+        'currentUser' => $user,
+        'workOrder' => $workOrder,
+        'actions' => $actions,
+        'technicians' => in_array(WORK_ORDER_ACTION_ASSIGN, $actions, true) ? assignable_technicians($pdo) : [],
+        'flash' => $flash,
+        'error' => $error,
+        'correctiveActions' => $correctiveActions,
+    ], $status);
 }

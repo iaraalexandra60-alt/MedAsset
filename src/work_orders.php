@@ -17,6 +17,9 @@ use function MedAsset\Data\approve_work_order_record;
 use function MedAsset\Data\assign_work_order_record;
 use function MedAsset\Data\complete_work_order_record;
 use function MedAsset\Data\find_user_role;
+use function MedAsset\Data\find_work_order_details;
+use function MedAsset\Data\list_users_with_role;
+use function MedAsset\Data\list_work_orders;
 use function MedAsset\Data\start_work_order_record;
 
 use const MedAsset\Data\OUTCOME_ALREADY_APPROVED;
@@ -262,4 +265,96 @@ function approval_label(?string $state, ?string $approvedAt): ?string
     }
 
     return $approvedAt === null ? 'Awaiting approval' : 'Return to service approved';
+}
+
+const WORK_ORDER_ACTION_ASSIGN = 'assign';
+const WORK_ORDER_ACTION_START = 'start';
+const WORK_ORDER_ACTION_COMPLETE = 'complete';
+const WORK_ORDER_ACTION_APPROVE = 'approve';
+
+/**
+ * Work orders visible to the user (SPEC.md section 7.4): all of them for
+ * managers, only their assigned ones for technicians, none otherwise.
+ * Each entry gets its state and approval labels.
+ *
+ * @param array{id: int, role: string} $user
+ * @return list<array<string, mixed>>
+ */
+function visible_work_orders(PDO $pdo, array $user): array
+{
+    $rows = match ($user['role']) {
+        ROLE_CLINICAL_ENGINEERING_MANAGER => list_work_orders($pdo),
+        ROLE_MAINTENANCE_TECHNICIAN => list_work_orders($pdo, $user['id']),
+        default => [],
+    };
+
+    return array_map(fn (array $row): array => with_work_order_labels($row), $rows);
+}
+
+/**
+ * True when the user may view the work order: any manager, or the
+ * technician assigned to it (SPEC.md section 8.3).
+ *
+ * @param array{id: int, role: string} $user
+ */
+function can_view_work_order(array $user, array $workOrder): bool
+{
+    return $user['role'] === ROLE_CLINICAL_ENGINEERING_MANAGER
+        || ($user['role'] === ROLE_MAINTENANCE_TECHNICIAN && $workOrder['assigned_technician_id'] === $user['id']);
+}
+
+/**
+ * The work order with labels, or null when it does not exist.
+ * Visibility is checked separately with can_view_work_order().
+ */
+function work_order_details(PDO $pdo, int $workOrderId): ?array
+{
+    $details = find_work_order_details($pdo, $workOrderId);
+
+    return $details === null ? null : with_work_order_labels($details) + [
+        'equipment_availability' => $details['equipment_has_pending_work_order']
+            ? Availability::Unavailable
+            : Availability::Available,
+    ];
+}
+
+/**
+ * The actions the interface offers to this user for the work order's
+ * current state. These are display hints only: every action is checked
+ * again by its operation on the server.
+ *
+ * @param array{id: int, role: string} $user
+ * @return list<string>
+ */
+function offered_work_order_actions(array $user, array $workOrder): array
+{
+    $isManager = $user['role'] === ROLE_CLINICAL_ENGINEERING_MANAGER;
+    $isAssignedTechnician = $user['role'] === ROLE_MAINTENANCE_TECHNICIAN
+        && $workOrder['assigned_technician_id'] === $user['id'];
+
+    return match (true) {
+        $isManager && $workOrder['state'] === 'open' => [WORK_ORDER_ACTION_ASSIGN],
+        $isManager && $workOrder['state'] === 'completed' && $workOrder['approved_at'] === null => [WORK_ORDER_ACTION_APPROVE],
+        $isAssignedTechnician && $workOrder['state'] === 'assigned' => [WORK_ORDER_ACTION_START],
+        $isAssignedTechnician && $workOrder['state'] === 'in_progress' => [WORK_ORDER_ACTION_COMPLETE],
+        default => [],
+    };
+}
+
+/**
+ * Users who can be selected as assigned technicians (SPEC.md section 8.2).
+ *
+ * @return list<array{id: int, full_name: string}>
+ */
+function assignable_technicians(PDO $pdo): array
+{
+    return list_users_with_role($pdo, ROLE_MAINTENANCE_TECHNICIAN);
+}
+
+function with_work_order_labels(array $row): array
+{
+    return $row + [
+        'state_label' => work_order_state_label($row['state']),
+        'approval_label' => approval_label($row['state'], $row['approved_at']),
+    ];
 }

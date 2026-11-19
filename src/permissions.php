@@ -13,6 +13,8 @@ declare(strict_types=1);
 namespace MedAsset;
 
 const PERMISSION_VIEW_INVENTORY = 'view_inventory';
+const PERMISSION_VIEW_EQUIPMENT_DETAILS = 'view_equipment_details';
+const PERMISSION_REPORT_FAULT = 'report_fault';
 
 const PERMISSION_ROLES = [
     // SPEC.md sections 7.2 and 8.3: all three roles view the inventory.
@@ -20,6 +22,17 @@ const PERMISSION_ROLES = [
         ROLE_HEALTHCARE_PROFESSIONAL,
         ROLE_CLINICAL_ENGINEERING_MANAGER,
         ROLE_MAINTENANCE_TECHNICIAN,
+    ],
+    // SPEC.md sections 7.2, 8.2 and 8.3: all three roles view details and history.
+    PERMISSION_VIEW_EQUIPMENT_DETAILS => [
+        ROLE_HEALTHCARE_PROFESSIONAL,
+        ROLE_CLINICAL_ENGINEERING_MANAGER,
+        ROLE_MAINTENANCE_TECHNICIAN,
+    ],
+    // SPEC.md section 8.3 and D005: only Healthcare Professionals open the
+    // fault reporting form. submit_fault_report() checks the role again.
+    PERMISSION_REPORT_FAULT => [
+        ROLE_HEALTHCARE_PROFESSIONAL,
     ],
 ];
 

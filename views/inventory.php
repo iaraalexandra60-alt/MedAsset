@@ -8,6 +8,7 @@
 use MedAsset\Availability;
 
 use function MedAsset\Web\e;
+use function MedAsset\Web\page_url;
 ?>
 <section aria-labelledby="inventory-title">
     <h1 id="inventory-title">Equipment Inventory</h1>
@@ -29,7 +30,7 @@ use function MedAsset\Web\e;
             <tbody>
             <?php foreach ($equipment as $item): ?>
                 <tr>
-                    <td data-label="Code"><?= e($item['code']) ?></td>
+                    <td data-label="Code"><a href="<?= e(page_url('equipment') . '&id=' . $item['id']) ?>"><?= e($item['code']) ?></a></td>
                     <td data-label="Name"><?= e($item['name']) ?></td>
                     <td data-label="Department"><?= e($item['department']) ?></td>
                     <td data-label="Location"><?= e($item['location']) ?></td>

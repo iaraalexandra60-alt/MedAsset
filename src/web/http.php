@@ -59,3 +59,17 @@ function page_url(string $page): string
 {
     return 'index.php?page=' . rawurlencode($page);
 }
+
+/**
+ * Formats a stored UTC timestamp in the Europe/Lisbon time zone
+ * (ARCHITECTURE.md section 5). Returns an empty string for null.
+ */
+function local_datetime(string|\DateTimeInterface|null $timestamp): string
+{
+    if ($timestamp === null) {
+        return '';
+    }
+    $moment = is_string($timestamp) ? new \DateTimeImmutable($timestamp) : \DateTimeImmutable::createFromInterface($timestamp);
+
+    return $moment->setTimezone(new \DateTimeZone('Europe/Lisbon'))->format('Y-m-d H:i');
+}

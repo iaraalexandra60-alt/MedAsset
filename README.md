@@ -12,8 +12,10 @@ at FEUP, built with PHP and PostgreSQL.
 **Current stage:** the workflow operations (fault report submission,
 assignment, start, completion and return-to-service approval) and
 derived availability are implemented and tested. The first browser
-version provides sign-in, sign-out and the equipment inventory, with a
-provisional layout. Other screens are not implemented yet.
+version provides sign-in, sign-out, the equipment inventory, equipment
+details with maintenance history, and fault reporting, with a
+provisional layout. The work order, technician task list and dashboard
+screens are not implemented yet.
 
 ## Project documents
 
@@ -324,6 +326,23 @@ HTTP checks against the running development server (2026-11-19):
 | Sign-out | 303; the inventory then redirects to sign-in |
 | Server log | No demonstration password, `PDOException` or `SQLSTATE`. |
 
+Equipment details and fault reporting, GET requests only so that no
+data was created (2026-11-19):
+
+| Request | Observed result |
+|---|---|
+| `demo.nurse`: details of EQ-0001 | 200; Available; "Report fault" link; empty history message |
+| `demo.nurse`: details of EQ-0003 | 200; Unavailable; "Equipment already reported — maintenance pending"; history with the demonstration report and its "Open" work order |
+| `demo.nurse`: report form for EQ-0001 / EQ-0003 | 200 with the form / 200 without the form, with the explanation |
+| `demo.manager1`: details of EQ-0003; report form | 200 without "Report fault"; 403 |
+| Missing equipment | 404 |
+| `medasset_dev` row counts before and after | Unchanged: users 5, equipment 6, fault reports 1, work orders 1 |
+
+Local addresses (development server):
+- Sign-in and inventory: `http://127.0.0.1:8000/`
+- Equipment details: `http://127.0.0.1:8000/index.php?page=equipment&id=<id>` (open them from the inventory)
+- Fault reporting: the "Report fault" button on the details of an available item (Healthcare Professional only)
+
 **Not verified:** the visual result in a browser (no browser was
 available to the agent), keyboard use and focus, contrast, and
 phone-sized layout. The layout is provisional because the Assignment 1
@@ -359,10 +378,11 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-19, Git Bash):
-`OK (187 tests, 813 assertions)`, exit code 0.
+`OK (213 tests, 982 assertions)`, exit code 0.
 
 The implemented features are the workflow operations and derived
-availability, plus sign-in, sign-out and the inventory page. The other tests check infrastructure and
+availability, plus sign-in, sign-out, the inventory, equipment details
+with history, and the fault reporting form. The other tests check infrastructure and
 database constraints.
 
 | Test | Type | What it checks |
@@ -382,6 +402,8 @@ database constraints.
 | `Unit/PermissionsTest` (2 tests) | Permissions | All three roles can view the inventory; unknown roles and permissions are denied. |
 | `Unit/WebEnvironmentTest` (5 tests) | Infrastructure | The environment defaults to development, accepts "test", and rejects values outside the allowlist. |
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
+| `Http/EquipmentDetailHttpTest` (11 tests) | HTTP: equipment details and history | Each role sees code, department, location, derived availability and the history (newest first) with reporter, technician, managers, corrective actions and Lisbon times; two completed work orders show the same "Completed" state with "Awaiting approval" or "Return to service approved"; "Report fault" only for Healthcare Professionals on available equipment, the pending message otherwise; empty history message; missing or invalid ids return 404; authentication required; HTML in descriptions and corrective actions is escaped. |
+| `Http/FaultReportHttpTest` (15 tests) | HTTP: fault reporting | Sign-in → inventory → details → form → submit → 303 → confirmation with the report and work order ids; exactly one linked report and "open" work order; reloading the confirmation creates nothing; details and inventory then show Unavailable. Managers and technicians get 403 on the form and on direct POST; unauthenticated requests are redirected; the reporter comes from the session, not from submitted ids; the confirmation is only shown to the reporter; invalid CSRF token (400), missing equipment (404) and invalid descriptions (422) create nothing and keep the description; a second report (409) and a stale form submitted after another report are rejected with the pending explanation; HTML in the description is stored as text and shown escaped. |
 | `Http/InventoryHttpTest` (5 tests) | HTTP: inventory | Each role sees the inventory with its role label, the five columns, department and location, and the derived availability as text and colour class (no work order, completed awaiting approval, approved); equipment text is HTML-escaped; POST is not allowed. |
 | `Integration/MaintenanceWorkflowTest` (1 test) | Integration: complete workflow without sessions | Real operations in sequence: report, assign, start, complete, approve, new report. Availability is Available before the report, Unavailable from the report until approval (a report while awaiting approval is rejected), Available after approval, and Unavailable again after the new report. Timestamps follow the workflow order and the earlier work order stays unchanged in the history. **Not T08**, which requires separate user sessions through the interface. |
 
@@ -412,6 +434,7 @@ Additional checks performed on 2026-11-18:
 | All four concurrency test classes repeated 10 times (after approval was added) | Passed 10/10. |
 | Negative control: CSRF check of sign-in and session id regeneration temporarily disabled, then restored | 4 HTTP tests failed as expected (session id unchanged after sign-in; sign-in accepted without, with a wrong, and with another session's CSRF token). |
 | After the full suite | No PHP built-in server process left running. |
+| Negative control: CSRF check of the fault reporting POST temporarily disabled, then restored | The CSRF test failed as expected. |
 | Negative control: pending work order check temporarily disabled in `src/data/fault_reports.php`, then restored | 6 tests failed as expected (the concurrency test showed both submissions creating a report), confirming the tests detect the defect. |
 
 ### Requirement coverage
@@ -445,10 +468,13 @@ Additional checks performed on 2026-11-18:
 | T05 | | | Covered for the approval operation, including concurrent approvals and approval versus a new report. |
 | SPEC section 8.1 Sign-in, generic error, sign-out | `src/auth.php`, `src/web/` | `AuthenticationHttpTest` | Covered |
 | SPEC section 8.2 Screens require authentication | `src/web/handlers.php` | `AuthenticationHttpTest`, `InventoryHttpTest` | Covered for the implemented screens |
-| AC5.1 / AC5.2 / Section 7.2 Inventory with status label and colour, department and location | `src/equipment.php`, `views/inventory.php` | `InventoryHttpTest` | Covered by HTML checks; visual check pending. Equipment details (AC5.2 on the detail page) pending |
-| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval; authentication, CSRF and protected access are tested for sign-in, sign-out and the inventory. Authentication and the remaining permission matrix entries (SPEC.md section 8.3), such as viewing lists, details and the dashboard, are pending. |
-| T07 | | | **Not complete.** Only the derived availability query is tested. Inventory labels, department and location display, dashboard counts and indicators are pending. |
-| T08 | | | **Pending.** `MaintenanceWorkflowTest` is an integration test of the operations without sessions; T08 requires separate user sessions through the interface. |
+| AC5.1 / AC5.2 / Section 7.2 Inventory and details with status label and colour, department and location | `src/equipment.php`, `views/inventory.php`, `views/equipment.php` | `InventoryHttpTest`, `EquipmentDetailHttpTest` | Covered by HTML checks; visual check pending |
+| Section 7.2 / 8.2 Maintenance history readable by all roles; approval shown separately from the state | `src/data/equipment.php`, `src/equipment.php`, `views/equipment.php` | `EquipmentDetailHttpTest` | Covered by HTML checks |
+| Section 7.3 Fault reporting form, server validation, preserved description, confirmation with ids and timestamp | `src/web/handlers.php` (calls `submit_fault_report()`), `views/report_form.php`, `views/report_confirmation.php` | `FaultReportHttpTest` | Covered by HTML checks |
+| AC1.4 Clear explanation of a rejected submission in the interface | `views/report_form.php`, `views/equipment.php` | `FaultReportHttpTest`, `EquipmentDetailHttpTest` | Covered |
+| T06 | | | **Not complete.** Permission and transition cases are tested for submission, assignment, start, completion and approval at operation level; through HTTP, authentication, CSRF and protected access are tested for sign-in, sign-out, the inventory, equipment details and fault reporting. The work order, task list and dashboard entries of the permission matrix (SPEC.md section 8.3) are pending. |
+| T07 | | | **Not complete.** The derived availability, inventory and equipment details are tested; dashboard counts and indicators are pending. |
+| T08 | | | **Pending.** The browser flow covers only sign-in, inventory, details and fault reporting. Assignment, start, completion and approval screens are missing. `MaintenanceWorkflowTest` is an integration test of the operations without sessions. |
 
 ## Pending work
 
@@ -457,7 +483,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Screens other than sign-in and inventory (equipment details and history, fault reporting form, work orders, technician task list, dashboard) | Not implemented. The workflow operations exist but are not yet reachable from the browser. |
+| Work order screens (list, details, assignment, start, completion, approval), technician task list and dashboard | Not implemented. These workflow operations exist but are not yet reachable from the browser. |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Feature tests T07, T08 and the pending parts of T01, T03 and T06 | Not written (see Requirement coverage). |
 | Manual interface checks (SPEC.md section 10.2) | Not performed: visual result, keyboard and focus, contrast and phone-sized layout are not verified. |

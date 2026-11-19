@@ -236,3 +236,30 @@ function approve_work_order(PDO $pdo, int $managerId, int $workOrderId): WorkOrd
         OUTCOME_BEFORE_PREVIOUS_STEP => WorkOrderActionResult::rejected(WorkOrderError::BeforePreviousStep),
     };
 }
+
+/**
+ * Interface label of a work order state (SPEC.md section 5.1).
+ */
+function work_order_state_label(string $state): string
+{
+    return match ($state) {
+        'open' => 'Open',
+        'assigned' => 'Assigned',
+        'in_progress' => 'In progress',
+        'completed' => 'Completed',
+        default => 'Unknown',
+    };
+}
+
+/**
+ * Approval label of a completed work order (SPEC.md section 5.6), or
+ * null for work orders that are not completed.
+ */
+function approval_label(?string $state, ?string $approvedAt): ?string
+{
+    if ($state !== 'completed') {
+        return null;
+    }
+
+    return $approvedAt === null ? 'Awaiting approval' : 'Return to service approved';
+}

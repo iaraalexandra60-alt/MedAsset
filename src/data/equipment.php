@@ -70,3 +70,60 @@ function list_equipment_with_pending_status(PDO $pdo): array
          ORDER BY e.code'
     )->fetchAll();
 }
+
+/**
+ * Returns one equipment item with its pending status, or null.
+ *
+ * @return array{id: int, code: string, name: string, department: string, location: string, has_pending_work_order: bool}|null
+ */
+function find_equipment_with_pending_status(PDO $pdo, int $equipmentId): ?array
+{
+    $statement = $pdo->prepare(
+        'SELECT e.id, e.code, e.name, e.department, e.location, '
+        . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS has_pending_work_order
+         FROM equipment e
+         WHERE e.id = :id'
+    );
+    $statement->execute(['id' => $equipmentId]);
+    $equipment = $statement->fetch();
+
+    return $equipment === false ? null : $equipment;
+}
+
+/**
+ * The maintenance history of an equipment item (SPEC.md section 7.2):
+ * each fault report with its work order and the users responsible for
+ * each step, newest first, in one query.
+ *
+ * @return list<array<string, mixed>>
+ */
+function list_equipment_history(PDO $pdo, int $equipmentId): array
+{
+    $statement = $pdo->prepare(
+        'SELECT f.id AS fault_report_id,
+                f.description,
+                f.submitted_at,
+                reporter.full_name AS reported_by,
+                w.id AS work_order_id,
+                w.state,
+                w.assigned_at,
+                technician.full_name AS technician,
+                assigner.full_name AS assigned_by,
+                w.started_at,
+                w.corrective_actions,
+                w.completed_at,
+                approver.full_name AS approved_by,
+                w.approved_at
+         FROM fault_reports f
+         JOIN users reporter ON reporter.id = f.reported_by_user_id
+         LEFT JOIN work_orders w ON w.fault_report_id = f.id
+         LEFT JOIN users technician ON technician.id = w.assigned_technician_id
+         LEFT JOIN users assigner ON assigner.id = w.assigned_by_manager_id
+         LEFT JOIN users approver ON approver.id = w.approved_by_manager_id
+         WHERE f.equipment_id = :equipment_id
+         ORDER BY f.submitted_at DESC, f.id DESC'
+    );
+    $statement->execute(['equipment_id' => $equipmentId]);
+
+    return $statement->fetchAll();
+}

@@ -131,7 +131,9 @@ final class InventoryHttpTest extends TestCase
 
     private function assertAvailabilityRow(string $html, string $code, string $class, string $label): void
     {
-        $pattern = '#<td data-label="Code">' . preg_quote($code, '#') . '</td>.*?'
+        // The code links to the equipment details page.
+        $pattern = '#<td data-label="Code"><a href="index\.php\?page=equipment&amp;id=\d+">'
+            . preg_quote($code, '#') . '</a></td>.*?'
             . '<span class="status status--' . $class . '">\s*' . $label . '\s*</span>#s';
         $this->assertMatchesRegularExpression($pattern, $html, "{$code} should be {$label}.");
     }

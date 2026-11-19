@@ -100,3 +100,25 @@ function create_fault_report_with_work_order(
         'equipment_name' => $equipment['name'],
     ];
 }
+
+/**
+ * The data shown on a fault report confirmation, or null.
+ *
+ * @return array{fault_report_id: int, submitted_at: string, reported_by_user_id: int, work_order_id: int, equipment_id: int, code: string, name: string, department: string, location: string}|null
+ */
+function find_fault_report_confirmation(PDO $pdo, int $faultReportId): ?array
+{
+    $statement = $pdo->prepare(
+        'SELECT f.id AS fault_report_id, f.submitted_at, f.reported_by_user_id,
+                w.id AS work_order_id,
+                e.id AS equipment_id, e.code, e.name, e.department, e.location
+         FROM fault_reports f
+         JOIN work_orders w ON w.fault_report_id = f.id
+         JOIN equipment e ON e.id = f.equipment_id
+         WHERE f.id = :id'
+    );
+    $statement->execute(['id' => $faultReportId]);
+    $confirmation = $statement->fetch();
+
+    return $confirmation === false ? null : $confirmation;
+}

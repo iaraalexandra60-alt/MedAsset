@@ -14,6 +14,7 @@ use PDO;
 use PDOException;
 
 use function MedAsset\Data\create_fault_report_with_work_order;
+use function MedAsset\Data\find_fault_report_confirmation;
 use function MedAsset\Data\find_user_role;
 
 use const MedAsset\Data\OUTCOME_CREATED;
@@ -117,4 +118,21 @@ function submit_fault_report(PDO $pdo, int $userId, int $equipmentId, string $de
             $result['equipment_name']
         ),
     };
+}
+
+/**
+ * The confirmation of a fault report (SPEC.md section 7.3), shown only to
+ * the user who submitted it. Null when the report does not exist or
+ * belongs to another user.
+ *
+ * @return array<string, mixed>|null
+ */
+function fault_report_confirmation(PDO $pdo, int $faultReportId, int $userId): ?array
+{
+    $confirmation = find_fault_report_confirmation($pdo, $faultReportId);
+    if ($confirmation === null || $confirmation['reported_by_user_id'] !== $userId) {
+        return null;
+    }
+
+    return $confirmation;
 }

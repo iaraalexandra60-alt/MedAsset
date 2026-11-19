@@ -80,9 +80,23 @@ Server-side checks must still prevent duplicate operations.
 The initial routing approach may use URLs such as
 index.php?page=inventory, without requiring URL rewriting.
 
-Implemented routes (`src/web/handlers.php`): `login` (GET form, POST
-sign-in), `logout` (POST only) and `inventory` (GET). Any other value
-returns 404; an unsupported method returns 405.
+Implemented routes (`src/web/handlers.php`):
+
+| Route | Methods | Access |
+|---|---|---|
+| `login` | GET form, POST sign-in | Everyone |
+| `logout` | POST | Signed-in users |
+| `inventory` | GET | All three roles |
+| `equipment&id=N` | GET | All three roles (details and maintenance history) |
+| `report&id=N` | GET form, POST submit | Healthcare Professionals |
+| `report-confirmation&id=N` | GET | The user who submitted the report |
+
+Any other value returns 404; an unsupported method returns 405.
+Handlers check the session, the CSRF token and the screen permission,
+call the business functions (for example `submit_fault_report()`, which
+applies the role, validation and availability rules) and map the
+result to an HTTP response. A successful POST redirects (303) to a GET
+page, so reloading never resubmits a form.
 
 The environment is selected by the server's `MEDASSET_ENV` variable
 (`development` by default, or `test`), never by request data

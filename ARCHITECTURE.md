@@ -279,6 +279,24 @@ fictional placeholder values.
 Any added dependency must be justified and checked for known
 vulnerabilities.
 
+### 6.1. Errors and logging
+
+The application distinguishes three kinds of outcome (decision D017):
+
+| Outcome | Examples | User sees | Logged |
+|---|---|---|---|
+| Validation error | Blank description or corrective actions, invalid technician | Specific message, entered text kept | No |
+| Access refusal or state conflict | 403, 404, 405, 409 (for example, already approved, maintenance pending) | Specific page or message | No |
+| Unexpected technical failure | Database error inside an operation, exception reaching the front controller | Generic message ("could not be saved", "Something went wrong") | Yes, one safe line |
+
+`log_technical_failure()` (`src/logging.php`) writes to PHP's error log
+only: a fixed operation name, the exception class, the SQLSTATE of
+database errors, and the file and line relative to the project. It never
+writes the exception message (PostgreSQL messages can contain row values,
+such as form text or password hashes), the stack trace, request data or
+credentials. The front controller disables `display_errors`; on the
+server, PHP's `error_log` must point outside the public folder.
+
 ## 7. Testing
 
 Use:

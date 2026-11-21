@@ -470,9 +470,9 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-21, Git Bash, after
-the R5 correction): `OK (268 tests, 1299 assertions)`, exit code 0. The
-same suite with `tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
-`OK (268 tests, 1299 assertions)`, exit code 0.
+adding technical failure logging): `OK (275 tests, 1335 assertions)`,
+exit code 0. The same suite with `tools/php83/php.exe tools/phpunit-12.phar`
+(PHP 8.3.36): `OK (275 tests, 1335 assertions)`, exit code 0.
 
 The implemented features are the workflow operations and derived
 availability, plus sign-in, sign-out, the inventory, equipment details
@@ -503,6 +503,9 @@ database constraints.
 | `Http/WorkOrderManagerHttpTest` (16 tests) | HTTP: manager work order screens | The list shows every work order with work order id, equipment code and name, state, assigned technician ("Not assigned" when none) and approval label; healthcare professionals get 403 on the list and details and see no work order link; missing or invalid ids return 404. Assignment offers only technicians, records the technician and the manager from the session, shows a one-time confirmation and no reassignment form; a repeated assignment (409), an assignee who is a healthcare professional, a manager or a missing user (422), a technician (403) and an invalid CSRF token (400) change nothing. A different manager approves: state stays "Completed", approver and Available shown; an approval sent from a page opened before another manager's approval returns 409 "already approved"; approval of open, assigned or in-progress orders (409) and by a technician (403) changes nothing. |
 | `Http/WorkOrderTechnicianHttpTest` (14 tests) | HTTP: technician screens | "My Work Orders" lists only the user's work orders; empty list message; 403 on another technician's work order. Start records "In progress" with a one-time confirmation; a repeated start returns 409 and keeps the timestamp. Another technician (403), a manager and a healthcare professional (403) cannot start or complete. Completion records the corrective actions and shows "Awaiting approval" and Unavailable; empty or whitespace actions return 422, keep the text in the form and save no draft; an invalid CSRF token keeps the (escaped) text; a repeated completion returns 409 and keeps the original actions. |
 | `Http/MaintenanceWorkflowHttpTest` (1 test) | HTTP: complete workflow (T08 criteria) | Five separate sessions (healthcare professional, two managers, two technicians) use only routes and forms, each with its own CSRF token: report → assign → start → complete → approval by the other manager. Availability shown on the details page: Available, Unavailable from the report until approval, Available after approval. The other technician gets 403; the task list shows the order only to the assigned technician; the report form is not offered while awaiting approval. After sign-out and sign-in the results are still shown. A later report is accepted and the history keeps the earlier report, corrective actions and approval. |
+| `Unit/TechnicalFailureLoggingTest` (3 tests) | Technical failure logging | The log line has the operation, exception class, SQLSTATE and relative file and line; it never contains the exception message, even when the message holds form text, a password hash or a password; invalid SQLSTATE values and line breaks in the operation name are not written. |
+| `Integration/FaultReportSubmissionTest`, `Integration/WorkOrderInterventionTest` (logging cases) | Technical failure logging | A simulated database failure while creating the work order, or while completing a work order, returns the generic message (and the corrective actions back to the form), saves nothing and writes one safe line without the database message or the user's text. Validation errors, access refusals and state conflicts write nothing to the log. |
+| `Http/TechnicalFailureHttpTest` (1 test) | HTTP: unexpected failure | With an unsupported `MEDASSET_ENV`, a request that needs the database returns the generic 500 page without internal details, and the server log gets one safe line without the exception message. No database is used. |
 | `Unit/DashboardFormattingTest` (13 tests) | Dashboard units | Durations in hours and minutes rounded to the nearest minute (including more than 24 h), percentages with at most one decimal, completeness rate, and "—" without data. |
 | `Integration/DashboardTest` (3 tests) | Dashboard values | Empty database: counts 0 and indicators "—". Known scenario of seven equipment items: Available 3, Unavailable 4 (completed awaiting approval included), Open 1, Ongoing 1, MTTA "6 h 06 min", mean downtime "17 h 00 min", completeness "100%"; the five most recent reports in the expected order with ties broken by the higher id, the oldest excluded. Assigned and completed orders are not counted as Ongoing. Runs in a rolled-back transaction on an empty test database. |
 | `Integration/DashboardWorkflowTest` (1 test) | Dashboard coherence | Values after each real operation of one cycle: report (Unavailable 1, Open 1), assign (Open 0, MTTA shown), start (Ongoing 1), complete (Ongoing 0, still Unavailable, completeness 100%), approve (Available 1, downtime shown). |
@@ -538,6 +541,8 @@ Additional checks performed on 2026-11-18:
 | Negative control: CSRF check of sign-in and session id regeneration temporarily disabled, then restored | 4 HTTP tests failed as expected (session id unchanged after sign-in; sign-in accepted without, with a wrong, and with another session's CSRF token). |
 | After the full suite | No PHP built-in server process left running. |
 | Negative control: CSRF check of the fault reporting POST temporarily disabled, then restored | The CSRF test failed as expected. |
+| Negative control: exception message temporarily appended to the log line, then restored | 5 logging tests failed as expected (unit, both integration cases and HTTP). |
+| Negative control: logging call temporarily removed from `submit_fault_report()`, then restored | The simulated failure test failed as expected. |
 | Negative control: "Ongoing" temporarily counted assigned and in-progress orders, then restored | 3 dashboard tests failed as expected. |
 | Negative control: recent reports tie-break temporarily reversed, then restored | The known-scenario test failed as expected. |
 | Negative control: work order visibility temporarily allowed for every technician, then restored | The "another technician's work order" test failed as expected; that technician's actions stayed rejected by the operations (ownership is also checked there). |
@@ -657,6 +662,7 @@ Results:
 | Full suite, PHP 8.3.36 + PHPUnit 12.5.44, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
 | Full suite, PHP 8.5.12 + PHPUnit 13.4.7, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
 | Both suites again on 2026-11-21, after the R5 correction | `OK (268 tests, 1299 assertions)` on PHP 8.3.36 and on PHP 8.5.12 |
+| Both suites again on 2026-11-21, after adding technical failure logging | `OK (275 tests, 1335 assertions)` on PHP 8.3.36 and on PHP 8.5.12 |
 | After both runs | `medasset_test` empty; `medasset_dev` unchanged (5 users, 6 equipment, 2 reports, 2 work orders) |
 
 In the PHP 8.3 run, the HTTP test servers and concurrency workers are
@@ -683,7 +689,6 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details received by the developer; connection not tested yet), and the private folder outside `public_html`. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list

@@ -607,3 +607,46 @@ according to the permission matrix and the pending work order rule.
 
 The interface is no longer provisional. Future visual changes should be
 recorded and checked against MANUAL_REVIEW.md.
+
+## D017 — Private logging of technical failures
+
+- Date: 2026-11-21
+- Status: Accepted
+
+### Context
+
+SPEC.md section 9.2 requires an error instead of a success confirmation
+when an operation fails. ARCHITECTURE.md section 8 requires private error
+logging, and CLAUDE.md forbids credentials in logs. The workflow
+operations returned a generic "could not be saved" result on database
+errors without logging anything, so technical failures were invisible.
+
+### Decision
+
+- Unexpected technical failures are logged with
+  `log_technical_failure()` (`src/logging.php`): the five workflow
+  operations when the database fails, and any exception reaching the
+  front controller.
+- Each log line contains only a fixed operation name, the exception
+  class, the SQLSTATE of database errors and the file and line relative
+  to the project. It never contains the exception message, stack trace,
+  arguments, request data, form text or credentials.
+- Validation errors, access refusals and state conflicts are normal
+  outcomes: they are shown to the user and not logged.
+- The user always gets a generic message for technical failures.
+- Lines go to PHP's error log, configured by the server outside the
+  public folder.
+
+### Rationale
+
+PostgreSQL messages can include row values ("Failing row contains ..."),
+such as descriptions, corrective actions or password hashes, so the
+message cannot be logged safely. The fields kept are enough to locate
+and diagnose the failure.
+
+### Consequences
+
+- On the FEUP server, `display_errors` stays off (set by the front
+  controller) and PHP's `error_log` must point to a private location.
+- Diagnosing a failure may need the SQLSTATE and the code location to be
+  reproduced locally, because the message is not available.

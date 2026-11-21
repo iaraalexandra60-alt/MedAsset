@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MedAsset\Tests\Integration;
 
 use DateTimeImmutable;
+use MedAsset\Tests\Support\ErrorLogCapture;
 use MedAsset\Tests\Support\TestData;
 use MedAsset\WorkOrderError;
 use PDO;
@@ -283,6 +284,76 @@ final class WorkOrderInterventionTest extends TestCase
 
         $this->assertRejectedWithoutChanges($workOrder, WorkOrderError::BeforePreviousStep,
             fn () => complete_work_order($this->pdo, $this->users['technician'], $workOrder, self::ACTIONS));
+    }
+
+    // ==== Technical failures =============================================
+
+    /**
+     * A temporary trigger makes the completion UPDATE fail for this work
+     * order only. The user gets the generic message and the typed text back;
+     * the private log gets one safe line, without the corrective actions.
+     */
+    public function testTechnicalFailureOnCompletionIsLoggedWithoutUserText(): void
+    {
+        $workOrder = $this->createWorkOrder('in_progress');
+        $before = $this->data->workOrder($workOrder);
+        $trigger = 'test_fail_completion_' . bin2hex(random_bytes(4));
+        $this->pdo->exec(sprintf(
+            "CREATE FUNCTION %1\$s() RETURNS trigger LANGUAGE plpgsql AS \$fn\$
+             BEGIN
+                 IF NEW.id = %2\$d THEN
+                     RAISE EXCEPTION 'Simulated completion failure';
+                 END IF;
+                 RETURN NEW;
+             END
+             \$fn\$;
+             CREATE TRIGGER %1\$s BEFORE UPDATE ON work_orders
+                 FOR EACH ROW EXECUTE FUNCTION %1\$s();",
+            $trigger,
+            $workOrder
+        ));
+
+        $log = new ErrorLogCapture();
+        try {
+            $result = complete_work_order($this->pdo, $this->users['technician'], $workOrder, self::ACTIONS);
+        } finally {
+            $logged = $log->stop();
+            $this->pdo->exec("DROP TRIGGER {$trigger} ON work_orders; DROP FUNCTION {$trigger}();");
+        }
+
+        $this->assertSame(WorkOrderError::SaveFailed, $result->error);
+        $this->assertSame('The work order could not be updated. Please try again.', $result->error->message());
+        $this->assertSame(self::ACTIONS, $result->submittedText, 'The form can show the text again.');
+        $this->assertSame($before, $this->data->workOrder($workOrder), 'Nothing was saved.');
+
+        $this->assertMatchesRegularExpression(
+            '#MedAsset technical failure: operation=complete_work_order exception=PDOException sqlstate=P0001 at src/data/work_orders\.php:\d+#',
+            $logged
+        );
+        $this->assertStringNotContainsString('Simulated completion failure', $logged);
+        $this->assertStringNotContainsString('alarm speaker', $logged);
+    }
+
+    public function testNormalRejectionsAreNotLogged(): void
+    {
+        $assigned = $this->createWorkOrder('assigned');
+        $inProgress = $this->createWorkOrder('in_progress');
+
+        $log = new ErrorLogCapture();
+        $results = [
+            start_intervention($this->pdo, $this->users['other_technician'], $assigned),
+            start_intervention($this->pdo, $this->users['technician'], $inProgress),
+            complete_work_order($this->pdo, $this->users['technician'], $inProgress, '   '),
+            complete_work_order($this->pdo, $this->users['manager'], $inProgress, self::ACTIONS),
+        ];
+        $logged = $log->stop();
+
+        $this->assertSame(
+            [WorkOrderError::NotAuthorized, WorkOrderError::InvalidState,
+             WorkOrderError::InvalidCorrectiveActions, WorkOrderError::NotAuthorized],
+            array_map(fn ($result) => $result->error, $results)
+        );
+        $this->assertSame('', $logged);
     }
 
     // ==== Helpers ========================================================

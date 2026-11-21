@@ -14,6 +14,7 @@ require_once __DIR__ . '/data/fault_reports.php';
 require_once __DIR__ . '/data/work_orders.php';
 require_once __DIR__ . '/data/dashboard.php';
 
+require_once __DIR__ . '/logging.php';
 require_once __DIR__ . '/roles.php';
 require_once __DIR__ . '/validation.php';
 require_once __DIR__ . '/equipment.php';

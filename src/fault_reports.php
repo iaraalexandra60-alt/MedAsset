@@ -103,7 +103,8 @@ function submit_fault_report(PDO $pdo, int $userId, int $equipmentId, string $de
     // Equipment existence, availability and creation: one locked transaction.
     try {
         $result = create_fault_report_with_work_order($pdo, $equipmentId, $userId, $description);
-    } catch (PDOException) {
+    } catch (PDOException $exception) {
+        log_technical_failure('submit_fault_report', $exception);
         return FaultReportSubmission::rejected(FaultReportError::SaveFailed);
     }
 

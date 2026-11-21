@@ -16,6 +16,7 @@ ini_set('log_errors', '1');
 $projectRoot = dirname(__DIR__);
 require_once $projectRoot . '/src/bootstrap.php';
 
+use function MedAsset\log_technical_failure;
 use function MedAsset\Web\handle_request;
 use function MedAsset\Web\open_environment_database;
 use function MedAsset\Web\render;
@@ -28,9 +29,9 @@ try {
 
     handle_request($openDatabase);
 } catch (Throwable $exception) {
-    // Internal details go to the server log only, never to the response.
-    error_log('MedAsset request failed: ' . get_class($exception) . ' in '
-        . $exception->getFile() . ':' . $exception->getLine());
+    // Unexpected technical failure: a safe line in the private server log
+    // (no message, no request data), and a generic page for the user.
+    log_technical_failure('web request', $exception);
 
     if (!headers_sent()) {
         render('error', [

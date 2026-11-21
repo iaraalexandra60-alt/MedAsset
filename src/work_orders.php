@@ -116,7 +116,8 @@ function assign_work_order(PDO $pdo, int $managerId, int $workOrderId, int $tech
         }
 
         $result = assign_work_order_record($pdo, $workOrderId, $technicianId, $managerId);
-    } catch (PDOException) {
+    } catch (PDOException $exception) {
+        log_technical_failure('assign_work_order', $exception);
         return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed);
     }
 
@@ -144,7 +145,8 @@ function start_intervention(PDO $pdo, int $technicianId, int $workOrderId): Work
         }
 
         $result = start_work_order_record($pdo, $workOrderId, $technicianId);
-    } catch (PDOException) {
+    } catch (PDOException $exception) {
+        log_technical_failure('start_intervention', $exception);
         return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed);
     }
 
@@ -175,7 +177,8 @@ function complete_work_order(
         }
 
         $result = complete_work_order_record($pdo, $workOrderId, $technicianId, $correctiveActions);
-    } catch (PDOException) {
+    } catch (PDOException $exception) {
+        log_technical_failure('complete_work_order', $exception);
         return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed, $correctiveActions);
     }
 
@@ -225,7 +228,8 @@ function approve_work_order(PDO $pdo, int $managerId, int $workOrderId): WorkOrd
         }
 
         $result = approve_work_order_record($pdo, $workOrderId, $managerId);
-    } catch (PDOException) {
+    } catch (PDOException $exception) {
+        log_technical_failure('approve_work_order', $exception);
         return WorkOrderActionResult::rejected(WorkOrderError::SaveFailed);
     }
 

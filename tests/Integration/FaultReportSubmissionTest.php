@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MedAsset\Tests\Integration;
 
 use MedAsset\FaultReportError;
+use MedAsset\Tests\Support\ErrorLogCapture;
 use MedAsset\Tests\Support\TestData;
 use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -238,9 +239,11 @@ final class FaultReportSubmissionTest extends TestCase
             $this->equipment
         ));
 
+        $log = new ErrorLogCapture();
         try {
             $result = submit_fault_report($this->pdo, $this->healthcareProfessional, $this->equipment, self::DESCRIPTION);
         } finally {
+            $logged = $log->stop();
             $this->pdo->exec("DROP TRIGGER {$trigger} ON work_orders; DROP FUNCTION {$trigger}();");
         }
 
@@ -250,6 +253,40 @@ final class FaultReportSubmissionTest extends TestCase
         $this->assertSame([], $this->data->reportsFor($this->equipment), 'No orphan fault report may remain.');
         $this->assertSame([], $this->data->workOrdersFor($this->equipment));
         $this->assertFalse($this->pdo->inTransaction());
+
+        // The technical failure is logged privately, without its message or the form text.
+        $this->assertMatchesRegularExpression(
+            '#MedAsset technical failure: operation=submit_fault_report exception=PDOException sqlstate=P0001 at src/data/fault_reports\.php:\d+#',
+            $logged
+        );
+        $this->assertStringNotContainsString('Simulated work order failure', $logged);
+        $this->assertStringNotContainsString(self::DESCRIPTION, $logged);
+    }
+
+    /**
+     * Validation errors, access refusals and the pending work order rule are
+     * normal outcomes: they are shown to the user and not logged.
+     */
+    public function testNormalRejectionsAreNotLogged(): void
+    {
+        $pendingEquipment = $this->data->createEquipment('pending');
+        $this->data->createReportWithWorkOrder($pendingEquipment, $this->healthcareProfessional, ['state' => 'open']);
+
+        $log = new ErrorLogCapture();
+        $results = [
+            submit_fault_report($this->pdo, $this->healthcareProfessional, $this->equipment, '   '),
+            submit_fault_report($this->pdo, $this->manager, $this->equipment, self::DESCRIPTION),
+            submit_fault_report($this->pdo, $this->healthcareProfessional, -1, self::DESCRIPTION),
+            submit_fault_report($this->pdo, $this->healthcareProfessional, $pendingEquipment, self::DESCRIPTION),
+        ];
+        $logged = $log->stop();
+
+        $this->assertSame(
+            [FaultReportError::InvalidDescription, FaultReportError::NotAuthorized,
+             FaultReportError::EquipmentNotFound, FaultReportError::EquipmentUnavailable],
+            array_map(fn ($result) => $result->error, $results)
+        );
+        $this->assertSame('', $logged);
     }
 
     private function assertNothingCreated(): void

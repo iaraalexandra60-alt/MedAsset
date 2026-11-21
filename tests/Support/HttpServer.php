@@ -22,14 +22,18 @@ final class HttpServer
     private string $logFile;
     public readonly string $baseUrl;
 
-    public function __construct()
+    /**
+     * @param string $environment Value of MEDASSET_ENV for the server process.
+     *                            Always "test" except in the test that checks
+     *                            how an unsupported value is handled.
+     */
+    public function __construct(string $environment = 'test')
     {
         $port = self::findFreePort();
         $this->baseUrl = "http://127.0.0.1:{$port}";
         $this->logFile = tempnam(sys_get_temp_dir(), 'medasset-http-');
 
-        $environment = getenv();
-        $environment['MEDASSET_ENV'] = 'test';
+        $environment = ['MEDASSET_ENV' => $environment] + getenv();
 
         $process = proc_open(
             [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', 'public'],

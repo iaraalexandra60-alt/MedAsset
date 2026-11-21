@@ -226,9 +226,9 @@ final class FaultReportHttpTest extends HttpTestCase
             'description' => 'Second report.',
         ]);
 
-        $this->assertStringNotContainsString('Submit report', $form->body, 'No form while maintenance is pending.');
+        $this->assertStringNotContainsString('Submit report', $form->body, 'No form when opening an unavailable item.');
         $this->assertSame(409, $second->status);
-        $this->assertStringContainsString('Equipment already reported — maintenance pending', $second->body);
+        $this->assertBlockedFormKeepsText($second->body, 'Second report.');
         $this->assertCount(1, $this->data->reportsFor($this->equipment));
         $this->assertCount(1, $this->data->workOrdersFor($this->equipment));
     }
@@ -251,9 +251,71 @@ final class FaultReportHttpTest extends HttpTestCase
         ]);
 
         $this->assertSame(409, $response->status);
-        $this->assertStringContainsString('Equipment already reported — maintenance pending', $response->body);
-        $this->assertStringContainsString('Submitted from a stale form.', $response->body, 'The text is shown again.');
+        $this->assertBlockedFormKeepsText($response->body, 'Submitted from a stale form.');
         $this->assertSame([$existing['fault_report_id']], array_column($this->data->reportsFor($this->equipment), 'id'));
+    }
+
+    /**
+     * Manual check R5: the same form open in two tabs of one session. The
+     * second submission is blocked; the form stays visible with the text,
+     * one explanation and a disabled submit button. Submitting it anyway
+     * (the browser would not, but a client can) is still rejected.
+     */
+    public function testSecondTabSubmissionKeepsTheFormAndTextAndCreatesNothing(): void
+    {
+        $client = $this->signedInClient('nurse');
+        $firstTab = $client->get("index.php?page=report&id={$this->equipment}");
+        $secondTab = $client->get("index.php?page=report&id={$this->equipment}");
+
+        $first = $client->post("index.php?page=report&id={$this->equipment}", [
+            'csrf_token' => $firstTab->csrfToken(),
+            'description' => 'First tab report.',
+        ]);
+        $blocked = $client->post("index.php?page=report&id={$this->equipment}", [
+            'csrf_token' => $secondTab->csrfToken(),
+            'description' => 'The monitor emits an intermittent beep.',
+        ]);
+
+        $this->assertSame(303, $first->status);
+        $this->assertSame(409, $blocked->status);
+        $this->assertBlockedFormKeepsText($blocked->body, 'The monitor emits an intermittent beep.');
+
+        // Forced resubmission from the blocked form.
+        $forced = $client->post("index.php?page=report&id={$this->equipment}", [
+            'csrf_token' => $blocked->csrfToken(),
+            'description' => 'The monitor emits an intermittent beep.',
+        ]);
+        $this->assertSame(409, $forced->status);
+        $this->assertCount(1, $this->data->reportsFor($this->equipment));
+        $this->assertCount(1, $this->data->workOrdersFor($this->equipment));
+    }
+
+    public function testBlockedFormShowsHtmlTextEscaped(): void
+    {
+        $client = $this->signedInClient('nurse');
+        $this->assertSame(303, $this->submit($client, self::DESCRIPTION)->status);
+
+        $blocked = $client->post("index.php?page=report&id={$this->equipment}", [
+            'csrf_token' => $client->get('index.php?page=inventory')->csrfToken(),
+            'description' => '<script>alert("x")</script> beep',
+        ]);
+
+        $this->assertSame(409, $blocked->status);
+        $this->assertStringNotContainsString('<script>alert("x")</script>', $blocked->body);
+        $this->assertStringContainsString('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; beep</textarea>', $blocked->body);
+    }
+
+    private function assertBlockedFormKeepsText(string $body, string $text): void
+    {
+        $this->assertMatchesRegularExpression(
+            '#<textarea id="description"[^>]*>' . preg_quote(htmlspecialchars($text), '#') . '</textarea>#',
+            $body,
+            'The form stays visible with the entered text.'
+        );
+        $this->assertSame(1, substr_count($body, 'Equipment already reported — maintenance pending'), 'One explanation.');
+        $this->assertStringContainsString('Your description was not saved.', $body);
+        $this->assertMatchesRegularExpression('#<button type="submit" class="button" disabled[^>]*>Submit report</button>#', $body);
+        $this->assertStringNotContainsString('<button type="submit" class="button">Submit report</button>', $body, 'No enabled submit.');
     }
 
     public function testHtmlInDescriptionIsStoredAsTextAndShownEscaped(): void

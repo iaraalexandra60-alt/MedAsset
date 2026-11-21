@@ -16,8 +16,8 @@ version provides sign-in, sign-out, the equipment inventory, equipment
 details with maintenance history, and fault reporting, with a
 provisional layout, plus the work order screens: the manager list with
 assignment and approval, and the technician task list with start and
-completion, and the manager dashboard. The visual and manual interface
-review is still pending.
+completion, and the manager dashboard. The manual interface review is in
+progress (MANUAL_REVIEW.md: 21 Done, 8 Partial, 3 Not done).
 
 ## Project documents
 
@@ -391,9 +391,29 @@ check above. The first dashboard numbers reported by the agent (Available
 4, Unavailable 2, Open 2) were read before the developer had completed
 this workflow.
 
-Not yet checked manually by the developer: access refusals in the
-browser, keyboard use and focus, contrast, phone-sized layout and the
-comparison with the Assignment 1 mockups.
+### Manual checks reported by the developer on 2026-11-21
+
+The developer reported further browser checks on `medasset_dev`; the
+detailed record per check is in [MANUAL_REVIEW.md](MANUAL_REVIEW.md).
+Summary of the 32 checks: 21 Done, 8 Partial, 3 Not done.
+
+- Done: sign-in, wrong password and sign-out with the keyboard (S1–S3);
+  inventory and details (E1, E2); new report #3 on EQ-0001 after the
+  approval of #2, reload without resubmission and the pending explanation
+  (R1, R3, R4); the corrected R5 retested on EQ-0005; assignment of #3 with
+  the keyboard and the required technician field (W1, W2); start,
+  completion and approval of #3 (W3, W5); empty task list (W7); all six
+  access refusals (A1–A6); dashboard after approving #3 (D1: Available 5,
+  Unavailable 1, Open 1, Ongoing 0, MTTA 4 min, downtime 7 min, 100%; the
+  averages were not compared with the stored timestamps in that session).
+- Partial: phone-sized layout, keyboard and focus, and 200% zoom checked
+  only on some screens (G1, G2, G4); navigation per role not fully
+  checked (N1); empty history seen without transcribing the message (E3);
+  not-found page seen without confirming the link back (E4); validation
+  messages for blank descriptions and corrective actions seen without
+  confirming that the text stays in the field (R2, W4).
+- Not done: contrast measurement (G3), second approval of the same order
+  (W6), comparison with the mockups (M1).
 
 Work order screens on the development server, GET requests only
 (2026-11-19): `demo.manager1` sees the list with work order #1 and the
@@ -406,7 +426,8 @@ healthcare professionals. `medasset_dev` row counts were unchanged.
 **Not verified by the agent:** the visual result in a browser (no
 browser was available to the agent), keyboard use and focus, contrast,
 and phone-sized layout. The layout is provisional because the
-Assignment 1 mockups are not in the project.
+Assignment 1 mockups are not in the project. The developer's own browser
+checks are recorded separately in MANUAL_REVIEW.md.
 
 ## Automated tests
 
@@ -437,8 +458,10 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
-Observed result of `php tools/phpunit.phar` (2026-11-19, Git Bash):
-`OK (266 tests, 1276 assertions)`, exit code 0.
+Observed result of `php tools/phpunit.phar` (2026-11-21, Git Bash, after
+the R5 correction): `OK (268 tests, 1299 assertions)`, exit code 0. The
+same suite with `tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
+`OK (268 tests, 1299 assertions)`, exit code 0.
 
 The implemented features are the workflow operations and derived
 availability, plus sign-in, sign-out, the inventory, equipment details
@@ -464,7 +487,8 @@ database constraints.
 | `Unit/WebEnvironmentTest` (5 tests) | Infrastructure | The environment defaults to development, accepts "test", and rejects values outside the allowlist. |
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
 | `Http/EquipmentDetailHttpTest` (11 tests) | HTTP: equipment details and history | Each role sees code, department, location, derived availability and the history (newest first) with reporter, technician, managers, corrective actions and Lisbon times; two completed work orders show the same "Completed" state with "Awaiting approval" or "Return to service approved"; "Report fault" only for Healthcare Professionals on available equipment, the pending message otherwise; empty history message; missing or invalid ids return 404; authentication required; HTML in descriptions and corrective actions is escaped. |
-| `Http/FaultReportHttpTest` (15 tests) | HTTP: fault reporting | Sign-in → inventory → details → form → submit → 303 → confirmation with the report and work order ids; exactly one linked report and "open" work order; reloading the confirmation creates nothing; details and inventory then show Unavailable. Managers and technicians get 403 on the form and on direct POST; unauthenticated requests are redirected; the reporter comes from the session, not from submitted ids; the confirmation is only shown to the reporter; invalid CSRF token (400), missing equipment (404) and invalid descriptions (422) create nothing and keep the description; a second report (409) and a stale form submitted after another report are rejected with the pending explanation; HTML in the description is stored as text and shown escaped. |
+| `Http/FaultReportHttpTest` (17 tests) | HTTP: fault reporting | A submission blocked because the equipment became unavailable (second tab of the same form, stale form or second report) keeps the form with the entered text (HTML-escaped), shows one explanation and disables "Submit report"; a forced resubmission is still rejected (409) and creates nothing. |
+| `Http/FaultReportHttpTest` (continued) | HTTP: fault reporting | Sign-in → inventory → details → form → submit → 303 → confirmation with the report and work order ids; exactly one linked report and "open" work order; reloading the confirmation creates nothing; details and inventory then show Unavailable. Managers and technicians get 403 on the form and on direct POST; unauthenticated requests are redirected; the reporter comes from the session, not from submitted ids; the confirmation is only shown to the reporter; invalid CSRF token (400), missing equipment (404) and invalid descriptions (422) create nothing and keep the description; a second report (409) and a stale form submitted after another report are rejected with the pending explanation; HTML in the description is stored as text and shown escaped. |
 | `Http/WorkOrderManagerHttpTest` (16 tests) | HTTP: manager work order screens | The list shows every work order with work order id, equipment code and name, state, assigned technician ("Not assigned" when none) and approval label; healthcare professionals get 403 on the list and details and see no work order link; missing or invalid ids return 404. Assignment offers only technicians, records the technician and the manager from the session, shows a one-time confirmation and no reassignment form; a repeated assignment (409), an assignee who is a healthcare professional, a manager or a missing user (422), a technician (403) and an invalid CSRF token (400) change nothing. A different manager approves: state stays "Completed", approver and Available shown; an approval sent from a page opened before another manager's approval returns 409 "already approved"; approval of open, assigned or in-progress orders (409) and by a technician (403) changes nothing. |
 | `Http/WorkOrderTechnicianHttpTest` (14 tests) | HTTP: technician screens | "My Work Orders" lists only the user's work orders; empty list message; 403 on another technician's work order. Start records "In progress" with a one-time confirmation; a repeated start returns 409 and keeps the timestamp. Another technician (403), a manager and a healthcare professional (403) cannot start or complete. Completion records the corrective actions and shows "Awaiting approval" and Unavailable; empty or whitespace actions return 422, keep the text in the form and save no draft; an invalid CSRF token keeps the (escaped) text; a repeated completion returns 409 and keeps the original actions. |
 | `Http/MaintenanceWorkflowHttpTest` (1 test) | HTTP: complete workflow (T08 criteria) | Five separate sessions (healthcare professional, two managers, two technicians) use only routes and forms, each with its own CSRF token: report → assign → start → complete → approval by the other manager. Availability shown on the details page: Available, Unavailable from the report until approval, Available after approval. The other technician gets 403; the task list shows the order only to the assigned technician; the report form is not offered while awaiting approval. After sign-out and sign-in the results are still shown. A later report is accepted and the history keeps the earlier report, corrective actions and approval. |
@@ -547,7 +571,7 @@ Additional checks performed on 2026-11-18:
 | Section 7.5 Dashboard counts, recent reports and indicators, managers only | `src/data/dashboard.php`, `src/dashboard.php`, `views/dashboard.php` (D014) | `DashboardFormattingTest`, `DashboardTest`, `DashboardWorkflowTest`, `DashboardHttpTest` | Covered |
 | T06 | | | **Covered by automated tests (operation and HTTP level).** Compared with the exact criteria: invalid credentials — `AuthenticationHttpTest`; operations not permitted by the matrix in section 8.3, entry by entry — fault reports by managers and technicians, work order screens for healthcare professionals, assignment by technicians and healthcare professionals, start and completion by managers, healthcare professionals and other technicians, approval by technicians and healthcare professionals, dashboard for healthcare professionals and technicians; actions by another technician; reassignment attempts; invalid state transitions — all rejected without changing data; repeated actions preserve timestamps and outcomes. Some refusals are tested at operation level only (for example, approval by a healthcare professional), others also through HTTP. |
 | T07 | | | **Covered by automated tests.** Compared with the exact criteria: inventory labels, department, location and availability — `InventoryHttpTest`, `EquipmentDetailHttpTest`, `EquipmentAvailabilityTest`; dashboard counts and indicators match stored data — `DashboardTest` (known scenario), `DashboardWorkflowTest`, `DashboardHttpTest`; empty indicator datasets display "—" — `DashboardTest`, `DashboardHttpTest`, `DashboardFormattingTest`. These are HTML and value checks; the visual review in a browser is a separate manual check (SPEC.md section 10.2), still pending. |
-| T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). That manual run did not include a later report after approval, which is covered only by the automated test. `MaintenanceWorkflowTest` is the operation-level integration test. |
+| T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). On 2026-11-21 the developer also created a new report in the browser after an approval (report and work order #3 on EQ-0001, after #2 had been approved), with the earlier history preserved, and took #3 through assignment, start, completion and approval (see MANUAL_REVIEW.md). `MaintenanceWorkflowTest` is the operation-level integration test. |
 
 ## FEUP hosting compatibility
 
@@ -621,6 +645,7 @@ Results:
 | Fix (test support only) | `tests/Support/ConcurrentWorkers.php` starts workers in the project root with a relative script path, as `HttpServer` already did. |
 | Full suite, PHP 8.3.36 + PHPUnit 12.5.44, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
 | Full suite, PHP 8.5.12 + PHPUnit 13.4.7, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
+| Both suites again on 2026-11-21, after the R5 correction | `OK (268 tests, 1299 assertions)` on PHP 8.3.36 and on PHP 8.5.12 |
 | After both runs | `medasset_test` empty; `medasset_dev` unchanged (5 users, 6 equipment, 2 reports, 2 work orders) |
 
 In the PHP 8.3 run, the HTTP test servers and concurrency workers are
@@ -637,7 +662,8 @@ PHP 8.3 (built-in web server), using only `medasset_test`.
 - The local PHP 8.3 needs commands to run from the project root, because
   `php.ini` cannot contain the non-ASCII absolute path of this folder.
 - The FEUP PostgreSQL server version and database connection are still
-  unverified (access details pending from the course staff).
+  unverified (the developer has received the access details from the
+  course staff; the connection has not been tested yet).
 
 ## Pending work
 
@@ -646,10 +672,10 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Manual interface review (SPEC.md section 10.2) | Checklist in [MANUAL_REVIEW.md](MANUAL_REVIEW.md). Done by the developer on 2026-11-19: main workflow and dashboard values. Still pending: access refusals in the browser, keyboard use and focus, contrast, phone-sized layout, validation messages in the browser, and the comparison with the Assignment 1 mockups (not in the project). |
+| Manual interface review (SPEC.md section 10.2) | Checklist in [MANUAL_REVIEW.md](MANUAL_REVIEW.md), reported by the developer on 2026-11-19 and 2026-11-21: 21 Done, 8 Partial (G1, G2, G4, N1, E3, E4, R2, W4), 3 Not done (G3 contrast, W6 second approval, M1 mockups). |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
 | Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
-| FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details pending from the course staff), and the private folder outside `public_html`. |
+| FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details received by the developer; connection not tested yet), and the private folder outside `public_html`. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

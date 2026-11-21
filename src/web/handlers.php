@@ -247,8 +247,16 @@ function handle_fault_report(callable $openDatabase): void
         FaultReportError::NotAuthorized => render_forbidden($user),
         FaultReportError::EquipmentNotFound => render_not_found($user, 'The requested equipment does not exist.'),
         FaultReportError::InvalidDescription => render_fault_report_form($user, $details, $description, $result->error->message(), 422),
-        // Re-read the details so the page shows the current availability.
-        FaultReportError::EquipmentUnavailable => render_fault_report_form($user, equipment_details($pdo, $equipmentId), $description, $result->error->message(), 409),
+        // Re-read the details so the page shows the current availability;
+        // the form stays visible with the entered text (submit disabled).
+        FaultReportError::EquipmentUnavailable => render_fault_report_form(
+            $user,
+            equipment_details($pdo, $equipmentId),
+            $description,
+            $result->error->message(),
+            409,
+            submissionBlocked: true
+        ),
         FaultReportError::SaveFailed => render_fault_report_form($user, $details, $description, $result->error->message(), 500),
     };
 }
@@ -275,18 +283,24 @@ function show_fault_report_confirmation(callable $openDatabase): void
     ]);
 }
 
+/**
+ * $submissionBlocked: the submission was rejected because the equipment
+ * is unavailable; the form stays visible with the text, submit disabled.
+ */
 function render_fault_report_form(
     array $user,
     array $details,
     string $description = '',
     ?string $error = null,
-    int $status = 200
+    int $status = 200,
+    bool $submissionBlocked = false
 ): void {
     render('report_form', [
         'title' => 'Report fault',
         'currentUser' => $user,
         'details' => $details,
         'isAvailable' => $details['availability'] === Availability::Available,
+        'submissionBlocked' => $submissionBlocked,
         'description' => $description,
         'error' => $error,
     ], $status);

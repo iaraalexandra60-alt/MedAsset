@@ -26,8 +26,11 @@ final class HttpServer
      * @param string $environment Value of MEDASSET_ENV for the server process.
      *                            Always "test" except in the test that checks
      *                            how an unsupported value is handled.
+     * @param string $documentRoot Web root: "public" (the project's public
+     *                             folder) or an absolute path used to simulate
+     *                             a server installation in a subfolder.
      */
-    public function __construct(string $environment = 'test')
+    public function __construct(string $environment = 'test', string $documentRoot = 'public')
     {
         $port = self::findFreePort();
         $this->baseUrl = "http://127.0.0.1:{$port}";
@@ -36,7 +39,7 @@ final class HttpServer
         $environment = ['MEDASSET_ENV' => $environment] + getenv();
 
         $process = proc_open(
-            [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', 'public'],
+            [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $documentRoot],
             [0 => ['pipe', 'r'], 1 => ['file', $this->logFile, 'a'], 2 => ['file', $this->logFile, 'a']],
             $pipes,
             dirname(__DIR__, 2),

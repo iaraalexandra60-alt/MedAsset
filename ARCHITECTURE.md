@@ -105,10 +105,13 @@ applies the role, validation and availability rules) and map the
 result to an HTTP response. A successful POST redirects (303) to a GET
 page, so reloading never resubmits a form.
 
-The environment is selected by the server's `MEDASSET_ENV` variable
-(`development` by default, or `test`), never by request data
-(decision D013). The configured database name must match the
-environment before a connection is opened.
+The environment is selected by the server, never by request data
+(decisions D013, D018): the `MEDASSET_ENV` variable if set, otherwise
+the private file `config/local.environment.php`, otherwise
+`development`. Allowed values: `development` (`medasset_dev`), `test`
+(`medasset_test`) and `production` (`config/local.production.php`,
+which must declare `'environment' => 'production'` and must not point
+to a local database). This is checked before a connection is opened.
 
 ## 5. Data and workflow consistency
 
@@ -344,15 +347,22 @@ Develop and test locally using PHP and PostgreSQL.
 The local web server must serve the public directory.
 Opening PHP files directly from disk does not execute the application.
 
-For FEUP deployment:
-- Publish the contents of public under public_html/medasset.
-- Keep application source, templates and private configuration
-  outside public_html.
-- Configure the private application path and public base URL
-  for the hosting environment.
-- Confirm that PHP can access the required private application files.
-- Apply the database scripts to the intended FEUP database.
-- Disable public error display and use private error logging.
+For FEUP deployment (decision D018; prepared locally, not yet executed):
+- Publish only `public/index.php` and `public/assets/` under
+  `~/public_html/medasset/`, plus a server-specific `app_root.php`
+  (see `config/app_root.example.php`) returning the private folder.
+- Keep application source, templates, database scripts and private
+  configuration in a private folder outside public_html (for example
+  `~/medasset_app/`), inside the home folder (mode 700).
+- Select the environment with the private file
+  `config/local.environment.php` returning `production`, and configure
+  `config/local.production.php` (see the example file).
+- The session cookie path follows the application folder automatically.
+- Set `app.error_log` to a file in the private folder; `index.php`
+  disables `display_errors` (the Apache `php.ini` has it On).
+- Confirm that PHP can access the private application files.
+- Apply the database with `database/setup/setup_production_database.php`
+  (`--check` first, read-only).
 - Verify the published URL and main workflows.
 
 Before implementation and deployment, confirm the available PHP
@@ -402,4 +412,4 @@ checked yet.
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
 | Database schema | Applied to `medasset_test` and `medasset_dev` | `medasset_dev` contains fictional demonstration data from `database/setup/setup_dev_database.php`. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
-| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Still not verified: the web (Apache) PHP version and configuration, the PostgreSQL server version and the connection to the FEUP database, and the location of a private folder outside `public_html`. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44, including the application served by PHP 8.3's built-in server (README.md). The developer has received the FEUP PostgreSQL access details from the course staff; the connection and the server version have not been tested yet. |
+| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`, no tables. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Still not verified (needs publication): the Apache PHP version and extensions at runtime, the user that runs PHP, whether the private folder and log file are usable, and the database connection from the web server. |

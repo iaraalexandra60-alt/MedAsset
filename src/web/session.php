@@ -21,9 +21,23 @@ function is_https_request(): bool
 }
 
 /**
+ * URL path of the application folder, with a trailing slash, derived
+ * from the server's SCRIPT_NAME (for example "/" locally or
+ * "/~user/medasset/" on a shared host). Used as the session cookie path,
+ * so the cookie is not sent to other applications on the same host.
+ */
+function application_base_path(): string
+{
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '/index.php';
+    $directory = str_replace('\\', '/', dirname(is_string($scriptName) ? $scriptName : '/index.php'));
+
+    return rtrim($directory, '/') . '/';
+}
+
+/**
  * Starts the session with secure cookie settings: HttpOnly, SameSite=Lax,
- * Secure when the request uses HTTPS, strict mode (unknown session ids
- * are rejected) and cookies only.
+ * Secure when the request uses HTTPS, the application's own path, strict
+ * mode (unknown session ids are rejected) and cookies only.
  */
 function start_secure_session(): void
 {
@@ -34,7 +48,7 @@ function start_secure_session(): void
     session_name(SESSION_NAME);
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/',
+        'path' => application_base_path(),
         'secure' => is_https_request(),
         'httponly' => true,
         'samesite' => 'Lax',

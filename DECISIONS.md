@@ -650,3 +650,57 @@ and diagnose the failure.
   controller) and PHP's `error_log` must point to a private location.
 - Diagnosing a failure may need the SQLSTATE and the code location to be
   reproduced locally, because the message is not available.
+
+## D018 — Server installation layout and production environment
+
+- Date: 2026-11-21
+- Status: Accepted
+
+### Context
+
+On the FEUP server (`gnomo.fe.up.pt`, Ubuntu 24.04, PHP 8.3.6), files are
+published under `~/public_html`; the home folder has mode 700; Apache uses
+mod_php with mpm-itk and userdir, and the Apache `php.ini` has
+`display_errors = On` and `error_log = syslog` (not readable by the
+developer). The FEUP database is PostgreSQL 17.12, UTF8, empty, with
+CREATE allowed in `public`; its name is not `medasset_dev` or
+`medasset_test`. The host is shared by many users.
+
+### Decision
+
+- Only `index.php` and `assets/` are published, in
+  `~/public_html/medasset/`. A file `app_root.php` next to `index.php`
+  returns the private application folder (for example
+  `~/medasset_app/`); without it, `index.php` uses the project folder, so
+  local use is unchanged.
+- A third environment, `production`, uses `config/local.production.php`.
+  The file must declare `'environment' => 'production'` and must not
+  point to `medasset_dev` or `medasset_test`. The environment is chosen by
+  the server only: `MEDASSET_ENV` if set, otherwise the private file
+  `config/local.environment.php`, otherwise `development`.
+- The session cookie path is the application folder, derived from
+  `SCRIPT_NAME` (`/` locally, `/~user/medasset/` on the server).
+- The production configuration may set `app.error_log` to a file in the
+  private folder; it is used only if its folder exists and is writable.
+- `database/setup/setup_production_database.php` prepares the production
+  database with the same protections as the local scripts, and has a
+  read-only `--check` mode.
+
+### Rationale
+
+The private folder keeps code and credentials outside `public_html`, and
+the 700 home folder keeps it away from other users. A cookie limited to
+the application folder is not sent to other applications on the shared
+host. A private log file makes technical failures readable by the
+developer without exposing them. Explicit declaration of the production
+environment avoids connecting to the wrong database.
+
+### Consequences
+
+- `app_root.php`, `config/local.environment.php`,
+  `config/local.production.php` and the production credentials file are
+  created on the server and never committed.
+- The private folder can only be read by the web server's PHP if it runs
+  as the developer's user (expected with mpm-itk); this, the Apache PHP
+  version and extensions, and the log file must be confirmed after
+  publication.

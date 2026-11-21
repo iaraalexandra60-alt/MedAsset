@@ -5,6 +5,10 @@ config/local*
 # Configuration examples with fictional values remain versioned.
 !config/local*.example.php
 
+# Server-specific path of the private application folder
+# (see config/app_root.example.php).
+public/app_root.php
+
 # Environment files with local values.
 .env
 .env.*

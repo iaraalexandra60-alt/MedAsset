@@ -470,9 +470,16 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-21, Git Bash, after
-adding technical failure logging): `OK (275 tests, 1335 assertions)`,
-exit code 0. The same suite with `tools/php83/php.exe tools/phpunit-12.phar`
-(PHP 8.3.36): `OK (275 tests, 1335 assertions)`, exit code 0.
+the local preparation for the FEUP server): `OK (296 tests, 1402 assertions)`,
+exit code 0, in two consecutive runs. The same suite with
+`tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
+`OK (296 tests, 1402 assertions)`, exit code 0.
+
+One earlier PHP 8.5.12 run on the same code was unusually slow (more than
+10 minutes instead of about 2.5) and ended with 2 errors; the failing tests
+were not captured, so the cause is not known. The probable cause is a
+slow machine at that moment (time limits in HTTP or concurrency tests),
+but this was not confirmed. The next two runs passed.
 
 The implemented features are the workflow operations and derived
 availability, plus sign-in, sign-out, the inventory, equipment details
@@ -495,7 +502,10 @@ database constraints.
 | `Integration/WorkOrderApprovalConcurrencyTest` (3 tests) | Feature: concurrent approval | Two simultaneous approvals: exactly one succeeds, the stored manager and timestamp belong to the winner. Approval versus a new report on the shared equipment lock, in both orders: if the report gets the lock first it is rejected and the approval then succeeds; if the approval commits first, the following report is created. Never two pending work orders. |
 | `Integration/EquipmentAvailabilityTest` (7 tests) | Feature: derived availability | Available without work orders; Unavailable for open, assigned, in-progress and completed-awaiting-approval orders; Available after approval; no availability for missing equipment. |
 | `Unit/PermissionsTest` (2 tests) | Permissions | All three roles can view the inventory; unknown roles and permissions are denied. |
-| `Unit/WebEnvironmentTest` (5 tests) | Infrastructure | The environment defaults to development, accepts "test", and rejects values outside the allowlist. |
+| `Unit/WebEnvironmentTest` (18 tests) | Infrastructure | The environment defaults to development, accepts development, test and production, and rejects other values; the private file `config/local.environment.php` selects it when `MEDASSET_ENV` is not set, the variable takes precedence, and invalid file values are rejected. Development and test require their own database; production requires `'environment' => 'production'` and rejects `medasset_dev` and `medasset_test`. The configured private log file is used only when its folder exists. |
+| `Unit/SessionPathTest` (4 tests) | Infrastructure | The session cookie path is the folder of the entry point: `/`, `/~user/medasset/`, `/medasset/`; `/` without `SCRIPT_NAME`. |
+| `Integration/DemoDataTest` (2 tests) | Setup | Shared demonstration data: missing accounts and equipment created once, a second run creates nothing, only password hashes stored and verifiable; the credentials file has one header and one line per new account. Rolled-back transaction on `medasset_test`. |
+| `Http/SubfolderDeploymentHttpTest` (2 tests) | HTTP: server layout | Only `index.php`, `assets/` and `app_root.php` in a `medasset/` subfolder: sign-in and inventory work, the session cookie path is `/medasset/` and redirects stay in the subfolder; a missing private folder gives a generic 500 page without paths and a fixed log line. Uses `medasset_test`. |
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
 | `Http/EquipmentDetailHttpTest` (11 tests) | HTTP: equipment details and history | Each role sees code, department, location, derived availability and the history (newest first) with reporter, technician, managers, corrective actions and Lisbon times; two completed work orders show the same "Completed" state with "Awaiting approval" or "Return to service approved"; "Report fault" only for Healthcare Professionals on available equipment, the pending message otherwise; empty history message; missing or invalid ids return 404; authentication required; HTML in descriptions and corrective actions is escaped. |
 | `Http/FaultReportHttpTest` (17 tests) | HTTP: fault reporting | A submission blocked because the equipment became unavailable (second tab of the same form, stale form or second report) keeps the form with the entered text (HTML-escaped), shows one explanation and disables "Submit report"; a forced resubmission is still rejected (409) and creates nothing. |
@@ -611,6 +621,50 @@ Nothing has been published or transferred to the FEUP server.
 | `psql` client | 16.15 |
 | `public_html` | `/home/<user>/public_html` exists |
 
+### Further read-only checks by the developer over SSH (2026-11-21)
+
+Server, folders and PHP (block A):
+
+| Item | Result | Assessment |
+|---|---|---|
+| System | Ubuntu 24.04.5 LTS | — |
+| Home folder | mode 700, owned by the developer | Other users cannot enter it, so a private folder inside it is protected from them |
+| `public_html` | mode 755 | — |
+| PHP CLI | 8.3.6; `display_errors` Off; `log_errors` On; `error_log` not set; `open_basedir` not set; `date.timezone` UTC | Command-line configuration only |
+| Apache PHP (configuration files) | mod_php 8.3 (`/etc/php/8.3/apache2/php.ini`): `display_errors = On`, `log_errors = On`, `error_log = syslog` | `index.php` turns `display_errors` off at runtime; syslog is private but not readable by the developer, hence the private log file option |
+| Apache modules | `mpm_itk`, `userdir` | With mpm-itk, userdir requests normally run as the folder owner. Not confirmed at runtime |
+| Apache logs | `/var/log/apache2` mode 750, `root:adm` | Private; not readable by the developer |
+
+PostgreSQL (block B; the password was typed only in the terminal):
+
+| Item | Result | Assessment |
+|---|---|---|
+| Server version | PostgreSQL 17.12 | The schema needs 10 or later |
+| Encoding | UTF8 | — |
+| CREATE in `public` | Allowed | The schema can be applied |
+| Existing tables | 0 (only schema `public`) | No conflict |
+
+The database and user names are not recorded in versioned files.
+
+### Local preparation for publication (agent, 2026-11-21)
+
+Prepared and tested locally only; nothing was transferred to the server
+(decision D018):
+
+| Need | Change |
+|---|---|
+| Private folder outside `public_html` | `public/index.php` reads `app_root.php` next to it, if present, to find the private folder (example: `config/app_root.example.php`); otherwise it uses the project folder as before |
+| Production environment | `production` added to the allowlist; `config/local.production.php` must declare `'environment' => 'production'` and must not point to `medasset_dev` or `medasset_test`; selected by `config/local.environment.php` when `MEDASSET_ENV` is not set (examples in `config/`) |
+| Cookie on a shared host | The session cookie path is the application folder, derived from `SCRIPT_NAME` (`/` locally, `/~user/medasset/` on the server) |
+| Private log | Optional `app.error_log` in the production configuration, used only if its folder exists and is writable |
+| Database preparation | `database/setup/setup_production_database.php`, with a read-only `--check` mode; the demonstration data logic is shared with the development script (`database/setup/demo_data.php`) |
+
+The local development and test environments are unchanged: re-running
+`php database/setup/setup_dev_database.php` after the refactoring kept
+every account, password and equipment item; without a production
+configuration, `setup_production_database.php --check` stops with
+"config/local.production.php was not found. No changes made."
+
 ### Application code review for PHP 8.3 (agent)
 
 - No function or syntax of PHP 8.4 or later in the application code
@@ -663,6 +717,8 @@ Results:
 | Full suite, PHP 8.5.12 + PHPUnit 13.4.7, after the fix | `OK (266 tests, 1276 assertions)`, exit code 0 |
 | Both suites again on 2026-11-21, after the R5 correction | `OK (268 tests, 1299 assertions)` on PHP 8.3.36 and on PHP 8.5.12 |
 | Both suites again on 2026-11-21, after adding technical failure logging | `OK (275 tests, 1335 assertions)` on PHP 8.3.36 and on PHP 8.5.12 |
+| Both suites on 2026-11-21, after the local preparation for the FEUP server | PHP 8.3.36: `OK (296 tests, 1402 assertions)`. PHP 8.5.12: one slow run with 2 unidentified errors, then two runs `OK (296 tests, 1402 assertions)` |
+| Negative controls for the FEUP preparation | Session cookie path fixed to `/`: the subfolder test failed. Production check without the local database refusal: 2 configuration tests failed. Both restored. |
 | After both runs | `medasset_test` empty; `medasset_dev` unchanged (5 users, 6 equipment, 2 reports, 2 work orders) |
 
 In the PHP 8.3 run, the HTTP test servers and concurrency workers are
@@ -689,7 +745,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details received by the developer; connection not tested yet), and the private folder outside `public_html`. |
+| FEUP publication | Prepared locally (see "FEUP hosting compatibility"); not executed. Needs the developer's explicit authorization. Still to confirm after publication: Apache PHP version and extensions at runtime, the user that runs PHP, access to the private folder, the private log file, and the database connection from the web server. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

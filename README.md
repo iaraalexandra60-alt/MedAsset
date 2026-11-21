@@ -671,6 +671,14 @@ deployment (DEPLOYMENT.md, execution record). This corrects the earlier
 reading of "MedAsset tables 0 of 4" as an empty database:
 `information_schema` hides tables without privileges. See D019.
 
+### Production deployment (2026-11-21)
+
+Deployed commit: `ad7fa3f`. URL: `https://gnomo.fe.up.pt/~<user>/medasset/`
+(requires the FEUP VPN or the FEUP network; no public DNS record).
+Database objects only in the schema `medasset`, owned by the developer's
+account. Checks and results: DEPLOYMENT.md, "Execution record". Elements
+for the delivery PDF: DELIVERY.md.
+
 ### Own production schema (agent, 2026-11-21, decision D019)
 
 | Need | Change |

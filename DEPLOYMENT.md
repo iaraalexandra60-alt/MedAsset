@@ -1,13 +1,11 @@
 # MedAsset - FEUP Deployment Guide
 
-**Status:** steps 1 to 6 executed by the developer on 2026-11-21 (results
-in "Execution record" below). The first step 7 `--check` stopped the
-deployment: the shared database already has a table `public.users` of
-another account. MedAsset therefore uses its own schema `medasset`
-(D019); step 7 is repeated after the update in "Step 6b". The developer
-authorized the complete deployment (steps 6b to 10) on 2026-11-21,
-excluding deleting existing data and changing general server settings.
-See decisions D018 and D019 and ARCHITECTURE.md section 8.
+**Status:** deployed on 2026-11-21 (commit `ad7fa3f`), steps 1 to 10
+executed by the developer with explicit authorization; results in
+"Execution record" below. The application works with the FEUP VPN (or
+on the FEUP network). It is **not reachable from the public Internet**:
+`gnomo.fe.up.pt` has no public DNS record (step 10). See decisions D018
+and D019 and ARCHITECTURE.md section 8.
 
 ## Conventions
 
@@ -376,3 +374,42 @@ and `public` already contains objects of other accounts, including a
 `users` table. Decision D019: MedAsset keeps its tables only in its own
 schema `medasset`, owned by the developer's account, with no privileges
 for other roles, and never reads or changes objects in `public`.
+
+### 2026-11-21 - steps 6b to 10 (executed by the developer)
+
+Source: commit `ad7fa3f`. Commands run in the developer's SSH session and
+FileZilla; HTTP checks without a session run by the agent from the
+development machine with the VPN; browser checks by the developer.
+
+| Step | Result |
+|---|---|
+| 6b.1 | Four files copied. First check: `src/data/database.php` FAILED and 38 files: the new file had been dropped into `database/setup/`. Moved to `src/data/` (replacing the old version of the same application file); then the SHA-256 matched, syntax OK, 37 files. |
+| 6b.2 | `'schema' => 'medasset'` added after the password line with `sed`, after a backup `config/local.production.php.bak-d019` (mode 600). Check: `production`, schema `medasset`, six `db` keys, both files mode 600. |
+| 7 `--check` | Identity confirmed; PostgreSQL 17.12; schema `medasset` absent; no MedAsset table in it. |
+| 7 | "Schema medasset created, owned by the configured user, without privileges for other roles."; "Schema applied."; five accounts and six equipment items created; passwords written to the private file (mode 600, not displayed); demonstration fault report for EQ-0003; "Production database ready." Second `--check`: schema owned by the configured user, no PUBLIC privileges, four tables, columns match. Nothing in `public` was created, changed or removed. |
+| 8 | `app_root.php` created with `printf` from `$HOME` (it resolves to the private folder). The first FileZilla upload of `index.php` and `app.css` did not happen: the SFTP session had been closed by the server ("Disconnected from server"); an old failed queue entry (the misplaced `database.php`) was removed without retrying. After reconnecting: both SHA-256 OK, syntax OK, exactly three public files with mode 644; 39 private files (37 + demonstration passwords + configuration backup). |
+| 9 (agent, no session) | Sign-in page 200 with stylesheet and CSRF field; `app.css` 200 (7797 bytes); `app_root.php` 200 and empty; private configuration URL 404; protected pages redirect (303) to sign-in; login POST without CSRF token 400. Cookie `MEDASSET_SESSION`, `path=/~<user>/medasset/`, `secure`, `HttpOnly`, `SameSite=Lax`. Headers: CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cache-Control: no-store`. Note: the server adds `X-Frame-Options: SAMEORIGIN` and a second `HttpOnly;Secure` to the cookie; the application sends `DENY` and `frame-ancestors 'none'`, so the stricter rule applies. |
+| 9 (developer, browser with VPN) | All 10 checks passed: sign-in and navigation per role (N1); R1 on EQ-0001; A2; W1; A3; W3; A5; W5; dashboard; sign-out and back button. Dashboard afterwards: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA 3 min, mean downtime 5 min, completeness 100%. Private log: only the two diagnostic test lines, no technical failures. |
+| 10 | On mobile data, without Wi-Fi or VPN, the URL does not open. |
+| Temporary files | No diagnostic page on the server (only `app_root.php`, `assets/app.css`, `index.php` under `public_html/medasset`). |
+
+Public address investigation (agent, 2026-11-21, read-only requests):
+
+| Host | Public DNS (8.8.8.8, 1.1.1.1) | Result through the public address |
+|---|---|---|
+| `gnomo.fe.up.pt` | Not found (resolves only with the VPN, to an internal address) | Not reachable: the cause of step 10 |
+| `web.fe.up.pt` | Yes (Cloudflare) | `/~<user>/` redirects to `pages.up.pt/<user>`; `/~<user>/medasset/` redirects to itself (302 loop) |
+| `paginas.fe.up.pt`, `pages.up.pt` | Yes (Cloudflare), a different server from `gnomo` | `/~<user>/medasset/` returns 403 "You don't have permission"; the files published on `gnomo` are not served there |
+
+Conclusion: no public address of the current hosting was found. The
+U.Porto personal pages service (`pages.up.pt`) appears to be a separate
+hosting; its conditions (PHP, PostgreSQL access, activation) could not be
+read automatically (the official page refuses automated clients) and
+were not verified. Options, to be discussed before any change: ask the
+course staff whether `gnomo` is meant to be reached only through the VPN
+(likely for course work) or has a public address; or evaluate the
+personal pages service. The publication was not changed.
+
+Pending clean-up: `config/local.production.php.bak-d019` (contains the
+database password, mode 600) can be removed now that the application
+works.

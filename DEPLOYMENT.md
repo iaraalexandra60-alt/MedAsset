@@ -1,7 +1,10 @@
 # MedAsset - FEUP Deployment Guide
 
-**Status:** prepared and reviewed locally; **not executed**. Every step on
-the FEUP server requires the developer's explicit authorization.
+**Status:** steps 1 to 4 executed by the developer on 2026-11-21, with
+explicit authorization (results in "Execution record" below). Steps 5 to
+10 are **not authorized yet**: the application files, tables and accounts
+have not been transferred or created. Every step on the FEUP server
+requires the developer's explicit authorization.
 See decision D018 for the layout and ARCHITECTURE.md section 8.
 
 ## Conventions
@@ -276,3 +279,38 @@ or VPN; this affects how the professors can open it.
 
 Record in README.md the commit deployed, the diagnostic output, the
 results of steps 7, 9 and 10, and any difference from this guide.
+
+## Execution record
+
+### 2026-11-21 - steps 1 to 4 (executed by the developer)
+
+Source: commit `ee25018`. Commands run in the developer's SSH session and
+FileZilla; results reported by the developer.
+
+| Step | Result |
+|---|---|
+| 1 | No `medasset_app` in the home folder; `public_html` empty. Home folder mode 700. |
+| 2 | 11 folders created: `medasset_app`, `config` and `logs` with mode 700; `src`, `src/data`, `src/web`, `views`, `database`, `database/setup` with mode 755 (protected by the 700 parent folders); `public_html/medasset` and `assets` with mode 755. |
+| 3 | `config/local.environment.php` and `config/local.production.php` created on the server, mode 600, no syntax errors; environment `production`; the five database fields set (checked without displaying them). |
+| 4 | Diagnostic page uploaded as `diag-7f3a9c2e5b41.php`; SHA-256 verified before opening (`6fe8db0d…0ccca`, equal to the local file). Output below. Page deleted afterwards; the URL then returned "Not Found"; `public_html/medasset` contains only the empty `assets` folder. |
+
+Diagnostic output (all lines as expected; no stop condition):
+
+| Line | Result |
+|---|---|
+| PHP version / Server API | 8.3.6 / `apache2handler` |
+| Extensions `pdo_pgsql`, `mbstring`, `session` | yes |
+| `display_errors` in php.ini | `'1'` (expected; `index.php` turns it off at runtime) |
+| `open_basedir` set | no |
+| PHP runs as the owner of the file | yes (mpm-itk runs the user's requests as the user) |
+| HTTPS | yes |
+| Application URL path (cookie path) | `/~<user>/medasset/` |
+| Private folder exists / readable by PHP | yes / yes |
+| Production configuration readable by PHP | yes |
+| Log folder writable / error_log can write to the private log | yes / yes |
+| Session can be started and saved | yes |
+| Database connection (read-only) | OK; PostgreSQL 17.12; MedAsset tables 0 of 4 |
+
+Confirmed URL: `https://gnomo.fe.up.pt/~<user>/medasset/`.
+The private log `/home/<user>/medasset_app/logs/php-errors.log` contains
+the diagnostic test line.

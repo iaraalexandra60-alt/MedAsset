@@ -647,6 +647,25 @@ PostgreSQL (block B; the password was typed only in the terminal):
 
 The database and user names are not recorded in versioned files.
 
+### Deployment progress on the FEUP server (developer, 2026-11-21)
+
+Steps 1 to 4 of [DEPLOYMENT.md](DEPLOYMENT.md) were executed by the
+developer with explicit authorization (details in its "Execution
+record"): folders checked and created, private configuration created on
+the server (mode 600), and the temporary diagnostic page uploaded
+(SHA-256 verified), run and deleted ("Not Found" afterwards).
+
+The diagnostic confirmed, on the web server at runtime: PHP 8.3.6
+(`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as
+the developer's user; HTTPS; application URL path `/~<user>/medasset/`;
+private folder and configuration readable; private log writable and used
+by `error_log`; sessions working; read-only database connection OK
+(PostgreSQL 17.12, no MedAsset tables). `display_errors` is On in the
+Apache `php.ini`, as expected; `index.php` turns it off.
+
+Steps 5 to 10 (application files, tables, accounts, availability and
+checks, access without VPN) are not authorized yet.
+
 ### Local preparation for publication (agent, 2026-11-21)
 
 Prepared and tested locally only; nothing was transferred to the server
@@ -746,7 +765,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| FEUP publication | Prepared locally (see "FEUP hosting compatibility" and [DEPLOYMENT.md](DEPLOYMENT.md)); not executed. Needs the developer's explicit authorization. Still to confirm after publication: Apache PHP version and extensions at runtime, the user that runs PHP, access to the private folder, the private log file, and the database connection from the web server. |
+| FEUP publication | Steps 1 to 4 of [DEPLOYMENT.md](DEPLOYMENT.md) done on 2026-11-21 (folders, private configuration, diagnostic). Steps 5 to 10 not authorized yet: transfer of the application files, tables and demonstration accounts, availability, checks with the VPN (sign-in, workflow, cookie, refusals, private files not reachable) and access without the VPN. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

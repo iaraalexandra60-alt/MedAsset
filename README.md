@@ -29,6 +29,7 @@ The FEUP hosting checks and publication are still pending.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Technical structure, locking procedure, security, testing and environment requirements. |
 | [DECISIONS.md](DECISIONS.md) | Recorded decisions and their reasons. |
 | [CLAUDE.md](CLAUDE.md) | Instructions for the coding agent. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Step-by-step FEUP deployment guide with exact folders, file paths, the temporary diagnostic page (`deploy/feup_diagnostic.php`) and the checks. Prepared, not executed. |
 | [MANUAL_REVIEW.md](MANUAL_REVIEW.md) | Manual interface checks per screen (SPEC.md section 10.2): action, expected result, automated evidence, observed result and status. |
 
 ## Verified setup
@@ -745,7 +746,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| FEUP publication | Prepared locally (see "FEUP hosting compatibility"); not executed. Needs the developer's explicit authorization. Still to confirm after publication: Apache PHP version and extensions at runtime, the user that runs PHP, access to the private folder, the private log file, and the database connection from the web server. |
+| FEUP publication | Prepared locally (see "FEUP hosting compatibility" and [DEPLOYMENT.md](DEPLOYMENT.md)); not executed. Needs the developer's explicit authorization. Still to confirm after publication: Apache PHP version and extensions at runtime, the user that runs PHP, access to the private folder, the private log file, and the database connection from the web server. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

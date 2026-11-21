@@ -347,7 +347,8 @@ Develop and test locally using PHP and PostgreSQL.
 The local web server must serve the public directory.
 Opening PHP files directly from disk does not execute the application.
 
-For FEUP deployment (decision D018; prepared locally, not yet executed):
+For FEUP deployment (decision D018; prepared locally, not yet executed;
+exact steps in DEPLOYMENT.md):
 - Publish only `public/index.php` and `public/assets/` under
   `~/public_html/medasset/`, plus a server-specific `app_root.php`
   (see `config/app_root.example.php`) returning the private folder.

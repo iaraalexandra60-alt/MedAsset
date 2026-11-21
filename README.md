@@ -13,11 +13,13 @@ at FEUP, built with PHP and PostgreSQL.
 assignment, start, completion and return-to-service approval) and
 derived availability are implemented and tested. The first browser
 version provides sign-in, sign-out, the equipment inventory, equipment
-details with maintenance history, and fault reporting, with a
-provisional layout, plus the work order screens: the manager list with
-assignment and approval, and the technician task list with start and
-completion, and the manager dashboard. The manual interface review is in
-progress (MANUAL_REVIEW.md: 21 Done, 8 Partial, 3 Not done).
+details with maintenance history, and fault reporting, plus the work
+order screens: the manager list with assignment and approval, and the
+technician task list with start and completion, and the manager
+dashboard. The manual interface review is complete (MANUAL_REVIEW.md:
+32 of 32 checks done by the developer), including the comparison with
+the Assignment 1 mockups, whose differences were accepted (D016).
+The FEUP hosting checks and publication are still pending.
 
 ## Project documents
 
@@ -395,7 +397,7 @@ this workflow.
 
 The developer reported further browser checks on `medasset_dev`; the
 detailed record per check is in [MANUAL_REVIEW.md](MANUAL_REVIEW.md).
-Summary of the 32 checks: 21 Done, 8 Partial, 3 Not done.
+Summary of the 32 checks: 32 Done.
 
 - Done: sign-in, wrong password and sign-out with the keyboard (S1–S3);
   inventory and details (E1, E2); new report #3 on EQ-0001 after the
@@ -406,14 +408,24 @@ Summary of the 32 checks: 21 Done, 8 Partial, 3 Not done.
   access refusals (A1–A6); dashboard after approving #3 (D1: Available 5,
   Unavailable 1, Open 1, Ongoing 0, MTTA 4 min, downtime 7 min, 100%; the
   averages were not compared with the stored timestamps in that session).
-- Partial: phone-sized layout, keyboard and focus, and 200% zoom checked
-  only on some screens (G1, G2, G4); navigation per role not fully
-  checked (N1); empty history seen without transcribing the message (E3);
-  not-found page seen without confirming the link back (E4); validation
-  messages for blank descriptions and corrective actions seen without
-  confirming that the text stays in the field (R2, W4).
-- Not done: contrast measurement (G3), second approval of the same order
-  (W6), comparison with the mockups (M1).
+- Completed later the same day (first reported as partial): desktop and
+  375 px presentation, keyboard navigation with visible focus and 200%
+  zoom on every screen of the checklist (G1, G2, G4); navigation for the
+  three roles (N1); the empty history message (E3); the link from the
+  not-found page to the inventory (E4); blank description and blank
+  corrective actions rejected with the spaces kept in the field, the work
+  order staying "In progress" (R2, W4).
+- Second approval of work order #4 (W6): "Return to service has already
+  been approved." and the first approval (Rui Matos and its time) kept;
+  the stored data matches (read-only check by the agent).
+- Contrast (G3), measured by the developer: Available 6.77:1,
+  Unavailable 7.43:1, Return to service approved 6.77:1, normal text
+  14.75:1, blue link 6.66:1, blue button text 6.66:1, error message
+  7.43:1; the remaining elements confirmed above 4.5:1 without exact
+  values.
+- Mockups (M1): Assignment 1 PDF pages 7–10 (kept outside the repository)
+  compared with the application; the differences were recorded in
+  MANUAL_REVIEW.md and accepted, and the current interface is kept (D016).
 
 Work order screens on the development server, GET requests only
 (2026-11-19): `demo.manager1` sees the list with work order #1 and the
@@ -425,9 +437,8 @@ healthcare professionals. `medasset_dev` row counts were unchanged.
 
 **Not verified by the agent:** the visual result in a browser (no
 browser was available to the agent), keyboard use and focus, contrast,
-and phone-sized layout. The layout is provisional because the
-Assignment 1 mockups are not in the project. The developer's own browser
-checks are recorded separately in MANUAL_REVIEW.md.
+and phone-sized layout. These were checked by the developer and are
+recorded separately in MANUAL_REVIEW.md.
 
 ## Automated tests
 
@@ -672,9 +683,7 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| Manual interface review (SPEC.md section 10.2) | Checklist in [MANUAL_REVIEW.md](MANUAL_REVIEW.md), reported by the developer on 2026-11-19 and 2026-11-21: 21 Done, 8 Partial (G1, G2, G4, N1, E3, E4, R2, W4), 3 Not done (G3 contrast, W6 second approval, M1 mockups). |
 | Error logging for failed workflow operations | Not implemented. Failures return a generic message only. Request failures are logged by the front controller without details. |
-| Assignment 1 mockups | Not included in the project folder. The layout is provisional. |
 | FEUP compatibility | Partly checked (see "FEUP hosting compatibility"). The application and tests pass locally on PHP 8.3.36. Not verified on the server: web (Apache) PHP version and configuration, PostgreSQL server version and database connection (access details received by the developer; connection not tested yet), and the private folder outside `public_html`. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list

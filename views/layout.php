@@ -1,7 +1,7 @@
 <?php
 /**
- * Page layout. Provisional design: the Assignment 1 mockups are not yet
- * in the project, so the visual comparison is pending.
+ * Page layout. Accepted after the comparison with the Assignment 1
+ * mockups (MANUAL_REVIEW.md, decision D016).
  *
  * @var string $title
  * @var string $content Rendered view.

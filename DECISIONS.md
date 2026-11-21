@@ -567,3 +567,43 @@ below the confirmed 8.3.6.
   paths, because PHP 8.3 on Windows cannot pass non-ASCII absolute paths
   to `proc_open()`.
 - The web (Apache) PHP version must still be confirmed on the server.
+
+## D016 — Keep the current interface after the mockup comparison
+
+- Date: 2026-11-21
+- Status: Accepted
+
+### Context
+
+SPEC.md sections 9.3 and 10.2 use the Assignment 1 mockups as the
+initial design reference and require recording the differences and the
+reasons for accepting them. The developer compared pages 7–10 of the
+Assignment 1 PDF with the implemented screens.
+
+### Decision
+
+Keep the current interface. The accepted differences are:
+- a top header instead of a sidebar, and blue instead of teal;
+- a reorganized dashboard with the same counts, indicators and recent
+  reports;
+- equipment details and history on their own page;
+- the fault report form and confirmation on successive pages, with
+  numeric IDs without the mockups' prefixes;
+- maintenance actions separated by role and state, keeping intervention
+  start, completion and approval;
+- navigation limited to each role's permissions, and no new fault report
+  while maintenance is pending;
+- different fictional data.
+
+The full list with the reasons is in MANUAL_REVIEW.md (check M1).
+
+### Rationale
+
+The differences keep every function shown in the mockups, adapt the
+layout to desktop and phone sizes, and resolve ambiguities of the mockups
+according to the permission matrix and the pending work order rule.
+
+### Consequences
+
+The interface is no longer provisional. Future visual changes should be
+recorded and checked against MANUAL_REVIEW.md.

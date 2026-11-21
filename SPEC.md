@@ -594,9 +594,10 @@ of a success confirmation. Previously saved data remains consistent.
 The interface follows the Assignment 1 mockups as its initial
 design reference.
 
-Open item: the Assignment 1 mockups are not yet included in the
-project folder. They must be added before the manual comparison
-described in section 10.2.
+The comparison described in section 10.2 was made by the developer on
+2026-11-21 against the Assignment 1 PDF (pages 7–10, kept outside the
+repository). The accepted differences are recorded in MANUAL_REVIEW.md
+(decision D016).
 
 - Navigation, terminology and state labels are consistent.
 - Form fields have visible labels.
@@ -643,7 +644,7 @@ validation messages, empty states and success confirmations.
 
 Compare the implemented screens with the Assignment 1 mockups.
 Record relevant differences and the reasons for accepting them.
-This comparison depends on the open item in section 9.3.
+The result is recorded in MANUAL_REVIEW.md (check M1).
 
 For each manual check, record the expected result, observed result
 and any correction required.

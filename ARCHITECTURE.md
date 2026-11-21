@@ -378,7 +378,7 @@ checked yet.
 | PHPUnit PHAR | Done | PHPUnit 13.4.7 in `tools/phpunit.phar`, signature verified. See README.md. |
 | Git repository and `.gitignore` | Done | Repository initialized on `main`. Ignore rules verified with `git check-ignore`. |
 | README.md | Done (initial version) | Lists verified setup steps and pending work. |
-| Assignment 1 mockups | Confirmed absent from the project folder | Must be added before the manual comparison. The current layout is provisional. |
+| Assignment 1 mockups | Done | Compared by the developer on 2026-11-21 against the Assignment 1 PDF (pages 7–10, kept outside the repository); differences accepted and the current interface kept (MANUAL_REVIEW.md, D016). |
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |

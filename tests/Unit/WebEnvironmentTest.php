@@ -113,28 +113,36 @@ final class WebEnvironmentTest extends TestCase
         assert_environment_config('development', [], ['name' => 'medasset_test']);
     }
 
-    public function testProductionAcceptsADeclaredNonLocalDatabase(): void
+    public function testProductionAcceptsADeclaredNonLocalDatabaseWithItsOwnSchema(): void
     {
-        assert_environment_config('production', ['environment' => 'production'], ['name' => 'feup_database']);
+        assert_environment_config(
+            'production',
+            ['environment' => 'production'],
+            ['name' => 'feup_database', 'schema' => 'medasset']
+        );
 
         $this->addToAssertionCount(1);
     }
 
     public static function invalidProductionConfigurations(): array
     {
+        $valid = ['name' => 'feup_database', 'schema' => 'medasset'];
+
         return [
-            'environment not declared' => [[], 'feup_database'],
-            'other environment declared' => [['environment' => 'development'], 'feup_database'],
-            'development database' => [['environment' => 'production'], 'medasset_dev'],
-            'test database' => [['environment' => 'production'], 'medasset_test'],
+            'environment not declared' => [[], $valid],
+            'other environment declared' => [['environment' => 'development'], $valid],
+            'development database' => [['environment' => 'production'], ['name' => 'medasset_dev'] + $valid],
+            'test database' => [['environment' => 'production'], ['name' => 'medasset_test'] + $valid],
+            'no schema' => [['environment' => 'production'], ['name' => 'feup_database']],
+            'public schema' => [['environment' => 'production'], ['schema' => 'public'] + $valid],
         ];
     }
 
     #[DataProvider('invalidProductionConfigurations')]
-    public function testProductionRejectsInvalidConfigurations(array $config, string $database): void
+    public function testProductionRejectsInvalidConfigurations(array $config, array $db): void
     {
         $this->expectException(RuntimeException::class);
-        assert_environment_config('production', $config, ['name' => $database]);
+        assert_environment_config('production', $config, $db);
     }
 
     // ---- Private error log ----------------------------------------------

@@ -1,11 +1,13 @@
 # MedAsset - FEUP Deployment Guide
 
-**Status:** steps 1 to 4 executed by the developer on 2026-11-21, with
-explicit authorization (results in "Execution record" below). Steps 5 to
-10 are **not authorized yet**: the application files, tables and accounts
-have not been transferred or created. Every step on the FEUP server
-requires the developer's explicit authorization.
-See decision D018 for the layout and ARCHITECTURE.md section 8.
+**Status:** steps 1 to 6 executed by the developer on 2026-11-21 (results
+in "Execution record" below). The first step 7 `--check` stopped the
+deployment: the shared database already has a table `public.users` of
+another account. MedAsset therefore uses its own schema `medasset`
+(D019); step 7 is repeated after the update in "Step 6b". The developer
+authorized the complete deployment (steps 6b to 10) on 2026-11-21,
+excluding deleting existing data and changing general server settings.
+See decisions D018 and D019 and ARCHITECTURE.md section 8.
 
 ## Conventions
 
@@ -89,6 +91,8 @@ return [
         'name' => '<database name>',
         'user' => '<database user>',
         'password' => '<database password>',
+        // Own schema of MedAsset (D019): never "public".
+        'schema' => 'medasset',
     ],
     'app' => [
         'error_log' => '/home/<user>/medasset_app/logs/php-errors.log',
@@ -131,7 +135,13 @@ rm ~/public_html/medasset/diag-7f3a9c2e5b41.php
 | Session can be started and saved | yes | Stop |
 | Connection | OK | Stop: check the configuration and the database access |
 | PostgreSQL server | 17.x | Note |
-| MedAsset tables present | 0 of 4 | If not 0, stop and review |
+| MedAsset schema exists / tables present in the schema | no / 0 of 4 (before step 7) | If the schema exists, stop and review |
+
+Note: the first version of this page (used on 2026-11-21) counted the
+tables through `information_schema` in `public`. That view hides tables
+on which the account has no privileges, so "0 of 4" did not prove that
+the database was empty (see the execution record). The current version
+checks only the configured schema, with `to_regclass()`.
 
 The page writes one test line to
 `/home/<user>/medasset_app/logs/php-errors.log`; it can be kept.
@@ -199,6 +209,21 @@ cd ~/medasset_app && for f in $(find src views database -name '*.php'); do php -
 
 Expected: no output (no syntax errors with the server's PHP 8.3).
 
+## Step 6b - Update for the MedAsset schema (D019)
+
+Needed once, because steps 5 and 6 were executed before D019.
+
+1. Copy again these four files (same server paths as in step 5):
+   `src/data/database.php`, `src/web/environment.php`,
+   `database/setup/schema_setup.php`,
+   `database/setup/setup_production_database.php`.
+2. Add the line `'schema' => 'medasset',` to the `db` section of
+   `/home/<user>/medasset_app/config/local.production.php` with `nano`
+   (as in step 3).
+3. Check the SHA-256 of the four files against the values given for the
+   deployed commit, the syntax (`php -l`), and that the file list of step
+   6 is unchanged (34 application files).
+
 ## Step 7 - Database
 
 ```
@@ -207,8 +232,15 @@ php database/setup/setup_production_database.php --check
 ```
 
 Expected (read-only): "Connected to the configured production
-database.", "PostgreSQL: 17.x", "MedAsset tables present: none",
-"Check finished. No changes made."
+database.", "PostgreSQL: 17.x", "MedAsset schema: medasset",
+"Schema exists: no", "MedAsset tables present in the schema: none",
+"Check finished. No changes made." Tables of other accounts in
+`public` are not MedAsset tables and are ignored.
+
+If the schema already exists, the check also reports whether the
+configured user owns it and whether other roles have privileges on it;
+stop and review unless it is owned by the configured user and has no
+MedAsset tables or all of them with the expected columns.
 
 Only if the check is as expected:
 
@@ -217,7 +249,9 @@ php database/setup/setup_production_database.php
 chmod 600 ~/medasset_app/config/local.production-demo-accounts.txt
 ```
 
-Expected: "Schema applied.", five accounts created, six equipment items
+Expected: "Schema medasset created, owned by the configured user,
+without privileges for other roles.", "Schema applied.", five accounts
+created, six equipment items
 created, the passwords written to
 `/home/<user>/medasset_app/config/local.production-demo-accounts.txt`
 (not displayed), the demonstration fault report created, "Production
@@ -272,8 +306,9 @@ or VPN; this affects how the professors can open it.
 
 - Hide the application: `rm ~/public_html/medasset/index.php` (or
   remove `~/public_html/medasset`).
-- The private folder and the database tables stay; removing them needs a
-  separate decision.
+- The private folder and the schema `medasset` with its tables stay;
+  removing them needs a separate decision. Nothing outside the schema
+  `medasset` is ever created, changed or removed by MedAsset.
 
 ## Recording
 
@@ -314,3 +349,30 @@ Diagnostic output (all lines as expected; no stop condition):
 Confirmed URL: `https://gnomo.fe.up.pt/~<user>/medasset/`.
 The private log `/home/<user>/medasset_app/logs/php-errors.log` contains
 the diagnostic test line.
+
+### 2026-11-21 - steps 5 to 7 (executed by the developer)
+
+Source: commit `6faf940`. Results reported by the developer.
+
+| Step | Result |
+|---|---|
+| 5 | The 34 application files copied with FileZilla; `chmod -R go-rwx ~/medasset_app`. |
+| 6 | All 34 SHA-256 checksums equal to the local files; 37 files in total (34 + two configuration files + `logs/php-errors.log`); no syntax errors with PHP 8.3; no group/other permissions. |
+| 7 | `--check` connected with the expected identity and **stopped the deployment**: it reported the table `users` as present. Nothing was created. |
+
+Analysis of the step 7 finding (read-only queries by the developer):
+
+| Finding | Result |
+|---|---|
+| `public.users` | Exists, ordinary table, owned by **another account** of the course; the MedAsset account has no privileges on it ("permission denied"); statistics show no inserted rows |
+| Visibility | Not listed by `information_schema` (it hides tables without privileges), but found by `to_regclass()` |
+| Other objects in `public` | Many tables and sequences of other accounts (owner `postgres` or other users); `public` is shared by the course |
+| MedAsset account | Can create schemas in the database |
+
+**Correction:** the step 4 result "MedAsset tables 0 of 4" was wrongly
+read as "the database is empty". It only meant that no MedAsset table was
+visible through `information_schema` in `public`. The database is shared,
+and `public` already contains objects of other accounts, including a
+`users` table. Decision D019: MedAsset keeps its tables only in its own
+schema `medasset`, owned by the developer's account, with no privileges
+for other roles, and never reads or changes objects in `public`.

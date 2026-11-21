@@ -471,10 +471,10 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Observed result of `php tools/phpunit.phar` (2026-11-21, Git Bash, after
-the local preparation for the FEUP server): `OK (296 tests, 1402 assertions)`,
-exit code 0, in two consecutive runs. The same suite with
+the own production schema, D019): `OK (316 tests, 1445 assertions)`,
+exit code 0. The same suite with
 `tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
-`OK (296 tests, 1402 assertions)`, exit code 0.
+`OK (316 tests, 1445 assertions)`, exit code 0.
 
 One earlier PHP 8.5.12 run on the same code was unusually slow (more than
 10 minutes instead of about 2.5) and ended with 2 errors; the failing tests
@@ -503,8 +503,10 @@ database constraints.
 | `Integration/WorkOrderApprovalConcurrencyTest` (3 tests) | Feature: concurrent approval | Two simultaneous approvals: exactly one succeeds, the stored manager and timestamp belong to the winner. Approval versus a new report on the shared equipment lock, in both orders: if the report gets the lock first it is rejected and the approval then succeeds; if the approval commits first, the following report is created. Never two pending work orders. |
 | `Integration/EquipmentAvailabilityTest` (7 tests) | Feature: derived availability | Available without work orders; Unavailable for open, assigned, in-progress and completed-awaiting-approval orders; Available after approval; no availability for missing equipment. |
 | `Unit/PermissionsTest` (2 tests) | Permissions | All three roles can view the inventory; unknown roles and permissions are denied. |
-| `Unit/WebEnvironmentTest` (18 tests) | Infrastructure | The environment defaults to development, accepts development, test and production, and rejects other values; the private file `config/local.environment.php` selects it when `MEDASSET_ENV` is not set, the variable takes precedence, and invalid file values are rejected. Development and test require their own database; production requires `'environment' => 'production'` and rejects `medasset_dev` and `medasset_test`. The configured private log file is used only when its folder exists. |
+| `Unit/WebEnvironmentTest` (20 tests) | Infrastructure | The environment defaults to development, accepts development, test and production, and rejects other values; the private file `config/local.environment.php` selects it when `MEDASSET_ENV` is not set, the variable takes precedence, and invalid file values are rejected. Development and test require their own database; production requires `'environment' => 'production'` and its own `db.schema`, and rejects `medasset_dev`, `medasset_test`, a missing schema and `public`. The configured private log file is used only when its folder exists. |
 | `Unit/SessionPathTest` (4 tests) | Infrastructure | The session cookie path is the folder of the entry point: `/`, `/~user/medasset/`, `/medasset/`; `/` without `SCRIPT_NAME`. |
+| `Unit/DatabaseSchemaConfigTest` (10 tests) | Infrastructure (D019) | A configuration without `db.schema` is still accepted; a valid schema is kept and quoted; empty, uppercase, quoted, spaced, digit-first, `pg_`-prefixed, too long and non-string names are rejected. No connection. |
+| `Integration/ProductionSchemaTest` (8 tests) | Setup (D019) | The schema is created owned by the current account without privileges for PUBLIC (privileges granted to PUBLIC are revoked; a second run changes nothing); `public` is refused; checks look only in the configured schema (an empty schema is reported as empty although `public` has the tables); `schema.sql` is applied only in the schema, all tables owned by the account, idempotent; partial tables stop without changes; a connection with `db.schema` has `search_path` = the schema only, demonstration data lands there, and a missing table raises `42P01` instead of reading `public`. Temporary schemas with random names in `medasset_test`, dropped afterwards; the `public` row counts are checked unchanged. |
 | `Integration/DemoDataTest` (2 tests) | Setup | Shared demonstration data: missing accounts and equipment created once, a second run creates nothing, only password hashes stored and verifiable; the credentials file has one header and one line per new account. Rolled-back transaction on `medasset_test`. |
 | `Http/SubfolderDeploymentHttpTest` (2 tests) | HTTP: server layout | Only `index.php`, `assets/` and `app_root.php` in a `medasset/` subfolder: sign-in and inventory work, the session cookie path is `/medasset/` and redirects stay in the subfolder; a missing private folder gives a generic 500 page without paths and a fixed log line. Uses `medasset_test`. |
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |
@@ -663,8 +665,30 @@ by `error_log`; sessions working; read-only database connection OK
 (PostgreSQL 17.12, no MedAsset tables). `display_errors` is On in the
 Apache `php.ini`, as expected; `index.php` turns it off.
 
-Steps 5 to 10 (application files, tables, accounts, availability and
-checks, access without VPN) are not authorized yet.
+Steps 5 and 6 were executed later on 2026-11-21; the step 7 `--check`
+found a table `public.users` of another account and stopped the
+deployment (DEPLOYMENT.md, execution record). This corrects the earlier
+reading of "MedAsset tables 0 of 4" as an empty database:
+`information_schema` hides tables without privileges. See D019.
+
+### Own production schema (agent, 2026-11-21, decision D019)
+
+| Need | Change |
+|---|---|
+| Never use tables of other accounts | `db.schema` (required in production, never `public`); each connection sets `search_path` to that schema only, without `public` (`src/data/database.php`) |
+| Explicit checks | `to_regclass()` with the qualified name and `information_schema` filtered by schema; `schema.sql` applied with `SET LOCAL search_path` (`database/setup/schema_setup.php`) |
+| Owned schema with restricted access | `CREATE SCHEMA ... AUTHORIZATION CURRENT_USER` and `REVOKE ALL ON SCHEMA ... FROM PUBLIC`; stops without changes if another role owns it |
+| Production script and diagnostic | `--check` reports the schema state (exists, owner, PUBLIC privileges) and the tables in it; the diagnostic page counts only tables of the configured schema |
+
+| Check (2026-11-21) | Observed result |
+|---|---|
+| PHP 8.5.12 + PHPUnit 13.4.7, full suite | `OK (316 tests, 1445 assertions)` (first run of Unit and Integration: 1 failure in the new test's own expectation, `SHOW search_path` prints the name without quotes; expectation corrected) |
+| PHP 8.3.36 + PHPUnit 12.5.44, full suite | `OK (316 tests, 1445 assertions)` |
+| Negative control: `SET search_path` removed | 2 failures in `ProductionSchemaTest` (search_path and the fallback to `public`); code restored, 8 tests OK |
+| `--check` simulation in a temporary copy (test account, database `postgres`, schema `medasset`) | Reports "Schema exists: no", "MedAsset tables present in the schema: none", "No changes made"; copy removed |
+| Diagnostic page, local simulation with an uncreated schema | "MedAsset schema exists: no", "0 of 4"; no sensitive values; no probe file left |
+| `setup_dev_database.php` re-run | Schema already present; accounts, passwords, equipment and fault report kept |
+| After the runs | `medasset_test`: only the schema `public`, all row counts 0; `medasset_dev` unchanged (no `db.schema`, still `public`) |
 
 ### Local preparation for publication (agent, 2026-11-21)
 

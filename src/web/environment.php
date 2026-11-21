@@ -76,7 +76,8 @@ function load_environment_config(string $projectRoot, string $environment): arra
 /**
  * Throws unless the configuration may be used for the environment:
  * development and test must use their own database; production must
- * declare 'environment' => 'production' and must not use a local database.
+ * declare 'environment' => 'production', must not use a local database
+ * and must name its own schema in "db.schema" (not "public", see D019).
  */
 function assert_environment_config(string $environment, array $config, array $db): void
 {
@@ -93,6 +94,9 @@ function assert_environment_config(string $environment, array $config, array $db
     }
     if (in_array($db['name'], LOCAL_DATABASE_NAMES, true)) {
         throw new RuntimeException('The production configuration points to a local database.');
+    }
+    if (!isset($db['schema']) || $db['schema'] === 'public') {
+        throw new RuntimeException('The production configuration must name its own schema in "db.schema" (not "public").');
     }
 }
 

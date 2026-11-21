@@ -109,10 +109,23 @@ if (!is_file($configFile) || !is_readable($configFile)) {
             $pdo->exec('SET default_transaction_read_only = on');
             $lines[] = 'Connection: OK';
             $lines[] = 'PostgreSQL server: ' . (string) $pdo->query('SHOW server_version')->fetchColumn();
-            $lines[] = 'MedAsset tables present: ' . (int) $pdo->query(
-                "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'
-                 AND table_name IN ('users', 'equipment', 'fault_reports', 'work_orders')"
-            )->fetchColumn() . ' of 4';
+            // Only the configured MedAsset schema (D019). to_regclass() also
+            // sees tables without privileges, unlike information_schema.
+            $schema = $db['schema'] ?? null;
+            if (!is_string($schema) || preg_match('/^(?!pg_)[a-z_][a-z0-9_]{0,62}$/', $schema) !== 1 || $schema === 'public') {
+                $lines[] = 'MedAsset schema: not configured or invalid (db.schema)';
+            } else {
+                $exists = $pdo->prepare('SELECT count(*) FROM pg_namespace WHERE nspname = :schema');
+                $exists->execute(['schema' => $schema]);
+                $lines[] = 'MedAsset schema exists: ' . $yes((int) $exists->fetchColumn() === 1);
+                $present = 0;
+                $check = $pdo->prepare('SELECT to_regclass(:name) IS NOT NULL');
+                foreach (['users', 'equipment', 'fault_reports', 'work_orders'] as $table) {
+                    $check->execute(['name' => '"' . $schema . '".' . $table]);
+                    $present += (int) (bool) $check->fetchColumn();
+                }
+                $lines[] = 'MedAsset tables present in the schema: ' . $present . ' of 4';
+            }
         } catch (PDOException $exception) {
             $lines[] = 'Connection: failed (SQLSTATE ' . (string) ($exception->errorInfo[0] ?? $exception->getCode()) . ')';
         }

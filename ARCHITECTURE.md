@@ -347,8 +347,8 @@ Develop and test locally using PHP and PostgreSQL.
 The local web server must serve the public directory.
 Opening PHP files directly from disk does not execute the application.
 
-For FEUP deployment (decision D018; prepared locally, not yet executed;
-exact steps in DEPLOYMENT.md):
+For FEUP deployment (decisions D018 and D019; exact steps and execution
+record in DEPLOYMENT.md):
 - Publish only `public/index.php` and `public/assets/` under
   `~/public_html/medasset/`, plus a server-specific `app_root.php`
   (see `config/app_root.example.php`) returning the private folder.
@@ -362,8 +362,16 @@ exact steps in DEPLOYMENT.md):
 - Set `app.error_log` to a file in the private folder; `index.php`
   disables `display_errors` (the Apache `php.ini` has it On).
 - Confirm that PHP can access the private application files.
+- The FEUP database is shared and its `public` schema contains objects
+  of other accounts (including a `users` table). MedAsset uses only its
+  own schema `medasset` (`db.schema` in the production configuration,
+  required and never `public`): each connection sets
+  `search_path` to that schema only, without `public`, so a missing table
+  is an error and never a fallback to another account's table (D019).
 - Apply the database with `database/setup/setup_production_database.php`
-  (`--check` first, read-only).
+  (`--check` first, read-only). It creates the schema owned by the
+  configured account, revokes all privileges of PUBLIC on it, and stops
+  without changes if the schema belongs to another role.
 - Verify the published URL and main workflows.
 
 Before implementation and deployment, confirm the available PHP
@@ -413,4 +421,4 @@ checked yet.
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
 | Database schema | Applied to `medasset_test` and `medasset_dev` | `medasset_dev` contains fictional demonstration data from `database/setup/setup_dev_database.php`. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
-| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`, no tables. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Confirmed at runtime by the temporary diagnostic page (DEPLOYMENT.md step 4, 2026-11-21): Apache PHP 8.3.6 (`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as the developer's user; HTTPS; private folder, configuration and log usable; database connection OK from the web server. Still pending: the remaining deployment steps (5 to 10) and access without the VPN. |
+| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`. Correction (2026-11-21): "no tables" was wrong; the query used `information_schema`, which hides tables without privileges. The step 7 `--check` (with `to_regclass()`) found `public.users` owned by another account, and `public` contains many objects of other accounts; MedAsset therefore uses its own schema `medasset` (D019), and the account can create schemas. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Confirmed at runtime by the temporary diagnostic page (DEPLOYMENT.md step 4, 2026-11-21): Apache PHP 8.3.6 (`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as the developer's user; HTTPS; private folder, configuration and log usable; database connection OK from the web server. Steps 5 and 6 executed (34 files, checksums and syntax verified). Still pending: step 6b (D019 update), steps 7 to 10 and access without the VPN. |

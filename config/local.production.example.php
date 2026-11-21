@@ -19,6 +19,9 @@ return [
         'name' => 'database_name',
         'user' => 'database_user',
         'password' => 'replace-with-local-password',
+        // Required in production: the only schema where MedAsset keeps and
+        // looks for its tables (D019). Never "public".
+        'schema' => 'medasset',
     ],
 
     'app' => [

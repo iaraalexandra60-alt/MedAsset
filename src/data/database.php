@@ -19,10 +19,21 @@ use RuntimeException;
 const DATABASE_CONFIG_KEYS = ['host', 'port', 'name', 'user', 'password'];
 
 /**
+ * Accepted names for the optional "db.schema" key: lowercase letters,
+ * digits and underscores, starting with a letter or underscore, at most
+ * 63 characters (the PostgreSQL limit), and not a reserved "pg_" name.
+ * The name is placed in SQL as a quoted identifier, so it must be safe.
+ */
+const DATABASE_SCHEMA_PATTERN = '/^(?!pg_)[a-z_][a-z0-9_]{0,62}$/';
+
+/**
  * Loads and validates the "db" section of a private configuration file,
  * such as config/local.php or config/local.test.php.
  *
- * @return array{host: string, port: int, name: string, user: string, password: string}
+ * The optional "schema" key names the only PostgreSQL schema where the
+ * application looks for its tables (used in production, see D019).
+ *
+ * @return array{host: string, port: int, name: string, user: string, password: string, schema?: string}
  */
 function load_database_config(string $path): array
 {
@@ -42,7 +53,33 @@ function load_database_config(string $path): array
         }
     }
 
+    if (array_key_exists('schema', $db)) {
+        validate_schema_name($db['schema']);
+    }
+
     return $db;
+}
+
+/**
+ * Throws when the value is not an accepted schema name.
+ */
+function validate_schema_name(mixed $schema): string
+{
+    if (!is_string($schema) || preg_match(DATABASE_SCHEMA_PATTERN, $schema) !== 1) {
+        throw new RuntimeException(
+            'Database configuration has an invalid "db.schema": use lowercase letters, digits and underscores.'
+        );
+    }
+
+    return $schema;
+}
+
+/**
+ * Returns the schema name as a quoted SQL identifier, after validation.
+ */
+function quote_schema_name(string $schema): string
+{
+    return '"' . validate_schema_name($schema) . '"';
 }
 
 /**
@@ -51,6 +88,10 @@ function load_database_config(string $path): array
  * Errors throw exceptions. On failure, the original PDO message is not
  * propagated, so connection details never reach the user or the logs.
  * The session time zone is UTC, as required for stored timestamps.
+ *
+ * When "schema" is set, the search_path contains only that schema, without
+ * "public": unqualified table names resolve there, and a missing table
+ * raises an error instead of silently using a table of another account.
  */
 function connect_database(#[\SensitiveParameter] array $db): PDO
 {
@@ -75,6 +116,9 @@ function connect_database(#[\SensitiveParameter] array $db): PDO
     }
 
     $pdo->exec("SET TIME ZONE 'UTC'");
+    if (isset($db['schema'])) {
+        $pdo->exec('SET search_path TO ' . quote_schema_name($db['schema']));
+    }
 
     return $pdo;
 }

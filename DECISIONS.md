@@ -704,3 +704,59 @@ environment avoids connecting to the wrong database.
   as the developer's user (expected with mpm-itk); this, the Apache PHP
   version and extensions, and the log file must be confirmed after
   publication.
+
+## D019 — Own PostgreSQL schema for MedAsset in production
+
+**Date:** 2026-11-21
+**Status:** Accepted
+
+### Context
+
+The FEUP database is shared by the course. Its `public` schema already
+contains tables and sequences of other accounts, including a table
+`users` owned by another account, on which the MedAsset account has no
+privileges. The first diagnostic missed it because `information_schema`
+hides tables without privileges; the read-only `--check` found it with
+`to_regclass()` and stopped the deployment. MedAsset also needs tables
+named `users`, and must not depend on, read or change objects of other
+accounts. The MedAsset account can create schemas.
+
+### Decision
+
+- In production, MedAsset keeps its tables only in its own schema,
+  `medasset`, configured as `db.schema` in `config/local.production.php`.
+  The production configuration must name a schema, and it cannot be
+  `public`.
+- Every connection with `db.schema` runs `SET search_path TO "medasset"`,
+  without `public`. A table missing from the schema raises an error
+  instead of falling back to a table with the same name in `public`.
+- The setup checks name the schema explicitly (`to_regclass()` with the
+  qualified name; `information_schema` filtered by the schema), and
+  `schema.sql` is applied with `SET LOCAL search_path` inside its
+  transaction.
+- The production setup creates the schema with
+  `CREATE SCHEMA medasset AUTHORIZATION CURRENT_USER` and runs
+  `REVOKE ALL ON SCHEMA medasset FROM PUBLIC`. It stops without changes if
+  the schema belongs to another role. Nothing is dropped.
+- The schema name is validated (lowercase letters, digits, underscores;
+  no `pg_` prefix) before being used as a quoted identifier.
+- Development and test keep using `public` of their own local databases
+  (no `db.schema`), so their behavior is unchanged.
+
+### Rationale
+
+A separate schema isolates MedAsset from the other accounts without
+touching their objects, and keeps the table names of the specification.
+A search_path without `public` makes a configuration mistake visible as
+an error instead of a silent use of another account's table. Revoking
+the privileges of PUBLIC means that other accounts cannot list or use the
+MedAsset tables, even if a table privilege were granted by mistake.
+
+### Consequences
+
+- The production configuration on the server needs `'schema' => 'medasset'`.
+- The four changed files must be copied again before step 7
+  (DEPLOYMENT.md, step 6b).
+- `tests/Integration/ProductionSchemaTest.php` uses temporary schemas with
+  random names in `medasset_test` and drops only those schemas.
+- The course staff can be told that MedAsset uses the schema `medasset`.

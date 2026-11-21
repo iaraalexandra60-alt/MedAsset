@@ -11,14 +11,19 @@
  *
  * Steps, in order:
  *   1. Load config/local.production.php and check, before connecting,
- *      that it declares 'environment' => 'production' and does not point
- *      to a local database (medasset_dev, medasset_test).
+ *      that it declares 'environment' => 'production', does not point
+ *      to a local database (medasset_dev, medasset_test) and names a
+ *      MedAsset schema other than "public" (D019).
  *   2. Connect and confirm that the effective database and user are the
  *      configured ones.
- *   3. --check: report the PostgreSQL version and which MedAsset tables
- *      exist (and whether their columns match), then stop. Nothing changes.
- *   4. Otherwise: ensure the schema (apply only when no table exists; stop
- *      on partial tables or different columns), create the missing
+ *   3. --check: report the PostgreSQL version, the state of the MedAsset
+ *      schema (exists, owner, access by other roles) and which MedAsset
+ *      tables exist in it (and whether their columns match), then stop.
+ *      Nothing changes. Tables of other accounts in "public" are ignored.
+ *   4. Otherwise: create the MedAsset schema owned by the current account
+ *      if missing (stop if another role owns it), revoke all privileges of
+ *      PUBLIC on it, ensure the tables in it (apply only when no table
+ *      exists; stop on partial tables or different columns), create the missing
  *      demonstration accounts and equipment, append their passwords to the
  *      private file config/local.production-demo-accounts.txt, and create
  *      the demonstration fault report once.
@@ -52,6 +57,7 @@ try {
     }
     $db = load_database_config(PRODUCTION_CONFIG_PATH);
     assert_environment_config('production', $config, $db);
+    $schema = $db['schema'];
 
     // 2. Effective identity.
     $pdo = connect_database($db);
@@ -65,17 +71,17 @@ try {
     if ($checkOnly) {
         $pdo->exec('SET default_transaction_read_only = on');
         echo 'PostgreSQL: ' . $pdo->query('SHOW server_version')->fetchColumn() . PHP_EOL;
-        $existing = [];
-        $check = $pdo->prepare('SELECT to_regclass(:name) IS NOT NULL');
-        foreach (array_keys(SCHEMA_EXPECTED_COLUMNS) as $table) {
-            $check->execute(['name' => 'public.' . $table]);
-            if ($check->fetchColumn()) {
-                $existing[] = $table;
-            }
+        $state = describe_owned_schema($pdo, $schema);
+        echo 'MedAsset schema: ' . $schema . PHP_EOL;
+        echo 'Schema exists: ' . ($state['exists'] ? 'yes' : 'no') . PHP_EOL;
+        if ($state['exists']) {
+            echo 'Schema owned by the configured user: ' . ($state['owned_by_current_user'] ? 'yes' : 'no') . PHP_EOL;
+            echo 'Other roles (PUBLIC) have privileges on the schema: ' . ($state['public_has_privileges'] ? 'yes' : 'no') . PHP_EOL;
         }
-        echo 'MedAsset tables present: ' . ($existing === [] ? 'none' : implode(', ', $existing)) . PHP_EOL;
+        $existing = find_existing_schema_tables($pdo, $schema);
+        echo 'MedAsset tables present in the schema: ' . ($existing === [] ? 'none' : implode(', ', $existing)) . PHP_EOL;
         if (count($existing) === count(SCHEMA_EXPECTED_COLUMNS)) {
-            $differences = find_schema_differences($pdo);
+            $differences = find_schema_differences($pdo, $schema);
             echo $differences === [] ? 'Columns match the schema.' . PHP_EOL : "Differences:\n  " . implode("\n  ", $differences) . PHP_EOL;
         }
         echo 'Check finished. No changes made.' . PHP_EOL;
@@ -86,8 +92,11 @@ try {
         throw new RuntimeException('The private credentials file cannot be written. No changes made.');
     }
 
-    // 4. Schema and demonstration data.
-    echo ensure_schema($pdo) === 'applied'
+    // 4. Schema, tables and demonstration data.
+    echo ensure_owned_schema($pdo, $schema) === 'created'
+        ? 'Schema ' . $schema . ' created, owned by the configured user, without privileges for other roles.' . PHP_EOL
+        : 'Schema ' . $schema . ' already owned by the configured user; privileges of other roles revoked.' . PHP_EOL;
+    echo ensure_schema($pdo, $schema) === 'applied'
         ? 'Schema applied.' . PHP_EOL
         : 'Schema already present and compatible. No schema changes.' . PHP_EOL;
     run_demo_data_setup($pdo, PRODUCTION_CREDENTIALS_PATH, 'production');

@@ -18,6 +18,10 @@ public/app_root.php
 *.log
 logs/
 
+# Private backups of demonstration activity
+# (database/setup/reset_production_demo_activity.php).
+backups/
+
 # Test caches.
 .phpunit.cache/
 .phpunit.result.cache

@@ -760,3 +760,46 @@ MedAsset tables, even if a table privilege were granted by mistake.
 - `tests/Integration/ProductionSchemaTest.php` uses temporary schemas with
   random names in `medasset_test` and drops only those schemas.
 - The course staff can be told that MedAsset uses the schema `medasset`.
+
+## D020 — Reset of the demonstration activity in production
+
+**Date:** 2026-11-22
+**Status:** Accepted
+
+### Context
+
+After the deployment checks, the production database contains test
+activity (fault reports and work orders). The developer wants every
+equipment item Available and a dashboard without history for the
+delivery and the evaluation, while keeping the five accounts, their
+passwords and the six equipment items.
+
+### Decision
+
+- `database/setup/reset_production_demo_activity.php` has two modes:
+  `--backup` (read-only towards the database: private JSON-lines backup
+  of the two activity tables, also printed without account data) and
+  `--reset` (new backup, then
+  `TRUNCATE ... work_orders, fault_reports RESTART IDENTITY` in the
+  configured schema, in one transaction).
+- The reset refuses `public`, a schema owned by another role, missing
+  tables, and any other table that references the activity tables;
+  TRUNCATE is used without CASCADE so PostgreSQL itself refuses if a
+  reference exists.
+- Before committing it compares a fingerprint of the accounts (including
+  the password hashes) and of the equipment, and requires that no
+  activity row remains.
+
+### Rationale
+
+Only `fault_reports` and `work_orders` hold activity: availability and
+the dashboard are derived from them, sessions hold only the user id, the
+CSRF token and a flash message, and nothing references `work_orders`.
+Restarting the identifiers makes the first report after the reset number
+1. The private backup allows the deleted rows to be restored.
+
+### Consequences
+
+- Backups are kept in the private folder `backups/` (ignored by Git).
+- Re-running `setup_production_database.php` recreates the demonstration
+  fault on EQ-0003.

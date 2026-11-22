@@ -470,11 +470,20 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
-Observed result of `php tools/phpunit.phar` (2026-11-21, Git Bash, after
-the own production schema, D019): `OK (316 tests, 1445 assertions)`,
+Observed result of `php tools/phpunit.phar` (2026-11-22, Git Bash, after
+the demonstration activity reset, D020): `OK (322 tests, 1492 assertions)`,
 exit code 0. The same suite with
 `tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
-`OK (316 tests, 1445 assertions)`, exit code 0.
+`OK (322 tests, 1492 assertions)`, exit code 0.
+
+Checks of the reset (2026-11-22): negative control without
+`RESTART IDENTITY` made the identifier test fail (restored); a simulation
+of the command in a temporary copy (temporary schema in `medasset_test`,
+local-database guard disabled only in the copy) showed usage without an
+option, `--backup` without database changes, `--reset` with a new backup
+and 5 accounts and 6 equipment kept, and a second `--reset` on empty
+tables. The first simulation found two backups in the same second with
+the same name (the reset stopped safely); a random suffix was added.
 
 One earlier PHP 8.5.12 run on the same code was unusually slow (more than
 10 minutes instead of about 2.5) and ended with 2 errors; the failing tests
@@ -507,6 +516,7 @@ database constraints.
 | `Unit/SessionPathTest` (4 tests) | Infrastructure | The session cookie path is the folder of the entry point: `/`, `/~user/medasset/`, `/medasset/`; `/` without `SCRIPT_NAME`. |
 | `Unit/DatabaseSchemaConfigTest` (10 tests) | Infrastructure (D019) | A configuration without `db.schema` is still accepted; a valid schema is kept and quoted; empty, uppercase, quoted, spaced, digit-first, `pg_`-prefixed, too long and non-string names are rejected. No connection. |
 | `Integration/ProductionSchemaTest` (8 tests) | Setup (D019) | The schema is created owned by the current account without privileges for PUBLIC (privileges granted to PUBLIC are revoked; a second run changes nothing); `public` is refused; checks look only in the configured schema (an empty schema is reported as empty although `public` has the tables); `schema.sql` is applied only in the schema, all tables owned by the account, idempotent; partial tables stop without changes; a connection with `db.schema` has `search_path` = the schema only, demonstration data lands there, and a missing table raises `42P01` instead of reading `public`. Temporary schemas with random names in `medasset_test`, dropped afterwards; the `public` row counts are checked unchanged. |
+| `Integration/DemoActivityResetTest` (6 tests) | Setup (D020) | The export holds only fault report and work order columns (no password or hash); the backup is a new file, mode 600 on Linux, never overwritten; the reset deletes every report and work order and keeps the accounts, password hashes and equipment byte for byte; every item becomes Available and the dashboard has no history (counts 0, indicators null); identifiers restart (the next report and work order are number 1); `public` is refused; a table referencing `work_orders` stops the reset without changes. Temporary schemas in `medasset_test`; `public` row counts checked unchanged. |
 | `Integration/DemoDataTest` (2 tests) | Setup | Shared demonstration data: missing accounts and equipment created once, a second run creates nothing, only password hashes stored and verifiable; the credentials file has one header and one line per new account. Rolled-back transaction on `medasset_test`. |
 | `Http/SubfolderDeploymentHttpTest` (2 tests) | HTTP: server layout | Only `index.php`, `assets/` and `app_root.php` in a `medasset/` subfolder: sign-in and inventory work, the session cookie path is `/medasset/` and redirects stay in the subfolder; a missing private folder gives a generic 500 page without paths and a fixed log line. Uses `medasset_test`. |
 | `Http/AuthenticationHttpTest` (15 tests) | HTTP: authentication | Sign-in page with CSRF token, HttpOnly and SameSite=Lax session cookie (no Secure flag on plain HTTP) and security headers; inventory redirects without session; forged session ids are not accepted; valid sign-in changes the session id and shows the user; wrong password and unknown user get the same generic message without internal details and no session; sign-in without, with a wrong, or with another session's CSRF token is rejected even with valid credentials; submitted `user_id`, `role` or `username` parameters do not change the identity; HTTP parameters and headers cannot select the environment; sign-out without CSRF token or with GET is rejected; sign-out removes the cookie and the old session id no longer works; routes outside the allowlist return 404. |

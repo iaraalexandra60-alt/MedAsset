@@ -300,6 +300,41 @@ the page opens. On 2026-11-19 `gnomo.fe.up.pt` did not resolve without
 the VPN, so the application may be reachable only from the FEUP network
 or VPN; this affects how the professors can open it.
 
+## Demonstration activity reset (D020)
+
+Empties the fault reports and work orders of the schema `medasset`, so
+that every equipment item is Available and the dashboard has no history.
+The five accounts (and their passwords) and the six equipment items are
+kept. Nothing in `public` is read or changed.
+
+1. Copy `database/setup/demo_activity.php` and
+   `database/setup/reset_production_demo_activity.php` to
+   `/home/<user>/medasset_app/database/setup/` and check their SHA-256.
+2. Backup and export (read-only towards the database):
+
+   ```
+   cd ~/medasset_app && php database/setup/reset_production_demo_activity.php --backup
+   ```
+
+   Writes `backups/demo-activity-<UTC time>Z-<random>.jsonl` (folder 700,
+   file 600) and prints the same rows: no accounts, passwords or hashes.
+3. Only after the developer's approval:
+
+   ```
+   cd ~/medasset_app && php database/setup/reset_production_demo_activity.php --reset
+   ```
+
+   Writes another backup, then runs, in one transaction,
+   `TRUNCATE TABLE "medasset".work_orders, "medasset".fault_reports RESTART IDENTITY`
+   (without CASCADE), after checking that the schema belongs to the
+   configured user, that the four tables exist and that no other table
+   references the two activity tables. It rolls back if the accounts,
+   password hashes or equipment changed or a row remains.
+
+Do not run `setup_production_database.php` again afterwards unless the
+demonstration fault on EQ-0003 should come back: it creates that fault
+when EQ-0003 has no report.
+
 ## Rollback
 
 - Hide the application: `rm ~/public_html/medasset/index.php` (or

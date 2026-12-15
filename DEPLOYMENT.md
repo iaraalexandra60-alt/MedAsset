@@ -341,37 +341,58 @@ php -r 'echo "allow_url_fopen=", ini_get("allow_url_fopen"), PHP_EOL;'
 ls /etc/apache2/mods-enabled/ | grep -E 'rewrite|userdir|php'
 grep -n -i 'AllowOverride' /etc/apache2/mods-enabled/userdir.conf
 curl -sS -o /dev/null -w '%{http_code}\n' --max-time 5 https://gnomo.fe.up.pt/
+curl -sS -o /dev/null -w '%{http_code}\n' --max-time 5 https://gnomo.fe.up.pt/~<pharmaflow-user>/pharmaflow/public/api/v1/
 ```
 
-These describe the command-line PHP and the Apache configuration files.
+The last command reaches the PharmaFlow API base URL without a key; any
+HTTP code (for example 401 or 404) shows that the server can reach it,
+while `000` means no connection. These commands describe the
+command-line PHP, the command-line `curl` and the Apache configuration
+files, not the PHP used by Apache.
 `AllowOverride` must include `FileInfo` (or `All`) for rewrite rules in
 `.htaccess`.
 
 ### Part B - temporary diagnostic folder (needs authorization)
 
 It does not touch `~/public_html/medasset`. If `.htaccess` is not
-allowed, only the temporary folder answers 500.
+allowed, only the temporary folder answers 500. The page answers only
+with a random token (otherwise "Not Found"), shows no user names, paths
+or keys, and is deleted at the end.
 
-1. Create `~/public_html/medasset-apidiag-<random>/` (mode 755) and copy
-   `deploy/feup_api_diagnostic.php` into it as `index.php` (mode 644).
-2. Open `https://gnomo.fe.up.pt/~<user>/medasset-apidiag-<random>/index.php/v1/check`
-   (with the VPN). Expected: `PATH_INFO received: /v1/check`, and the
-   lines for `openssl`, `curl`, `allow_url_fopen`, `mod_rewrite` and the
-   outgoing HTTPS test.
-3. Create `.htaccess` in the same folder (mode 644):
+1. In the SSH session, create the folder and the token (the folder name
+   and the token are random; nothing is printed except the folder name):
+
+   ```
+   D=~/public_html/medasset-apidiag-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')
+   mkdir "$D" && chmod 700 "$D" && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$D/token.txt" && chmod 600 "$D/token.txt" && basename "$D"
+   ```
+
+2. Copy `deploy/feup_api_diagnostic.php` with FileZilla into that folder
+   as `index.php`, then `chmod 600 "$D/index.php"`. If the page later
+   answers 403, use `chmod 755 "$D"` and `chmod 644 "$D/index.php"`.
+3. Optional, for the PharmaFlow address: write its HTTPS base URL in
+   `"$D/target.txt"` (mode 600) with `nano`. Only addresses starting with
+   `https://gnomo.fe.up.pt/~` are tested; the page never shows them.
+4. Read the token on the server (`cat "$D/token.txt"`); do not share it.
+   With the VPN, open
+   `https://gnomo.fe.up.pt/~<user>/<folder>/index.php/v1/check?t=<token>`.
+   Expected: `PATH_INFO received: /v1/check`, and the lines for
+   `openssl`, `curl`, `allow_url_fopen`, `mod_rewrite` and the outgoing
+   HTTPS tests.
+5. Create `"$D/.htaccess"` (mode 644) with `nano`:
 
    ```
    RewriteEngine On
-   RewriteBase /~<user>/medasset-apidiag-<random>/
+   RewriteBase /~<user>/<folder>/
    RewriteRule ^api/v1/(.*)$ index.php/v1/$1 [L]
    ```
 
-   Open `https://gnomo.fe.up.pt/~<user>/medasset-apidiag-<random>/api/v1/check`.
+   Open `https://gnomo.fe.up.pt/~<user>/<folder>/api/v1/check?t=<token>`.
    Expected: `PATH_INFO received: /v1/check` and
    `Reached through URL rewriting: yes`. A 500 error means rewrite rules
-   are not allowed in `.htaccess`.
-4. Delete the folder: `rm -r ~/public_html/medasset-apidiag-<random>` and
-   confirm that the URL returns "Not Found".
+   are not allowed in `.htaccess` (only this folder is affected).
+6. Delete the folder: `rm -r "$D"`, check with `ls ~/public_html`, and
+   confirm that both URLs answer "Not Found".
 
 ### Part C - after the checks (needs authorization)
 

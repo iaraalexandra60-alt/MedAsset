@@ -2,28 +2,90 @@
 
 /*
  * MedAsset - temporary diagnostic page for the REST API server checks
- * (DEPLOYMENT.md, "API server checks"). Upload it only with the
- * developer's authorization, in its own temporary folder, open it, record
- * the output and delete the folder.
+ * (DEPLOYMENT.md, "API server checks", part B). Upload it only with the
+ * developer's authorization, as index.php in its own temporary folder,
+ * open it, record the output and delete the folder.
+ *
+ * Access: the page answers only when the query parameter "t" equals the
+ * token stored in token.txt next to it (at least 32 characters, created
+ * on the server). Otherwise it answers "Not Found".
  *
  * It reads no configuration, private file or database, and writes
  * nothing. It shows versions and yes/no answers only: no user names,
- * paths, keys or passwords. The only outgoing request is one HTTPS GET to
- * https://gnomo.fe.up.pt/ (the server's own public page), with a 3-second
- * timeout, to check outgoing HTTPS.
+ * paths, URLs of other users, keys or passwords. Outgoing requests (GET,
+ * 3-second timeout, certificate verified, no key):
+ * - https://gnomo.fe.up.pt/ (the server's own public page);
+ * - optionally, the HTTPS address in target.txt next to it (for example
+ *   the PharmaFlow API base URL). Only addresses starting with
+ *   https://gnomo.fe.up.pt/~ are accepted; the address is not shown.
  */
 
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
-header('Content-Type: text/plain; charset=UTF-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 
-const OUTGOING_TEST_URL = 'https://gnomo.fe.up.pt/';
+const TOKEN_FILE = __DIR__ . '/token.txt';
+const TARGET_FILE = __DIR__ . '/target.txt';
+const TOKEN_MIN_LENGTH = 32;
+const OWN_HOST_URL = 'https://gnomo.fe.up.pt/';
+const ALLOWED_TARGET_PREFIX = 'https://gnomo.fe.up.pt/~';
 const OUTGOING_TIMEOUT_SECONDS = 3;
 
+$token = is_file(TOKEN_FILE) ? trim((string) file_get_contents(TOKEN_FILE)) : '';
+$given = $_GET['t'] ?? '';
+if (strlen($token) < TOKEN_MIN_LENGTH || !is_string($given) || !hash_equals($token, $given)) {
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo "Not Found\n";
+    exit;
+}
+
+header('Content-Type: text/plain; charset=UTF-8');
 $yes = static fn (bool $value): string => $value ? 'yes' : 'no';
+
+/** One HTTPS GET; returns a short result without the URL. */
+function outgoing_check(string $url): array
+{
+    $result = [];
+    if (ini_get('allow_url_fopen') && extension_loaded('openssl')) {
+        $context = stream_context_create([
+            'http' => ['method' => 'GET', 'timeout' => OUTGOING_TIMEOUT_SECONDS, 'ignore_errors' => true, 'follow_location' => 0],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $start = microtime(true);
+        $stream = @fopen($url, 'rb', false, $context);
+        $elapsed = (int) round((microtime(true) - $start) * 1000);
+        if ($stream === false) {
+            $result[] = "PHP streams: failed after {$elapsed} ms (connection, certificate or timeout)";
+        } else {
+            $status = (string) (stream_get_meta_data($stream)['wrapper_data'][0] ?? '');
+            fclose($stream);
+            $code = preg_match('/\s(\d{3})(\s|$)/', $status, $m) ? "HTTP {$m[1]}" : 'response';
+            $result[] = "PHP streams: {$code}, certificate verified, {$elapsed} ms";
+        }
+    } else {
+        $result[] = 'PHP streams: not tested (allow_url_fopen or openssl missing)';
+    }
+    if (extension_loaded('curl')) {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_NOBODY => true,
+            CURLOPT_TIMEOUT => OUTGOING_TIMEOUT_SECONDS,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ]);
+        $ok = curl_exec($curl) !== false;
+        $result[] = 'cURL: ' . ($ok ? 'HTTP ' . curl_getinfo($curl, CURLINFO_RESPONSE_CODE) . ', certificate verified' : 'failed (connection, certificate or timeout)');
+        curl_close($curl);
+    } else {
+        $result[] = 'cURL: not available';
+    }
+
+    return $result;
+}
 
 $lines = [];
 $lines[] = 'MedAsset API diagnostic (delete this folder after use)';
@@ -39,12 +101,9 @@ $lines[] = 'https stream wrapper: ' . $yes(in_array('https', stream_get_wrappers
 
 $lines[] = '';
 $lines[] = '[Apache]';
-if (function_exists('apache_get_modules')) {
-    $modules = apache_get_modules();
-    $lines[] = 'mod_rewrite loaded: ' . $yes(in_array('mod_rewrite', $modules, true));
-} else {
-    $lines[] = 'mod_rewrite loaded: unknown (apache_get_modules not available)';
-}
+$lines[] = function_exists('apache_get_modules')
+    ? 'mod_rewrite loaded: ' . $yes(in_array('mod_rewrite', apache_get_modules(), true))
+    : 'mod_rewrite loaded: unknown (apache_get_modules not available)';
 
 $lines[] = '';
 $lines[] = '[Request]';
@@ -56,39 +115,18 @@ $lines[] = 'PATH_INFO received: ' . (is_string($pathInfo) && $pathInfo !== ''
 $lines[] = 'Reached through URL rewriting: ' . $yes(isset($_SERVER['REDIRECT_URL']) || isset($_SERVER['REDIRECT_STATUS']));
 
 $lines[] = '';
-$lines[] = '[Outgoing HTTPS to ' . OUTGOING_TEST_URL . ']';
-if (ini_get('allow_url_fopen') && extension_loaded('openssl')) {
-    $context = stream_context_create([
-        'http' => ['method' => 'GET', 'timeout' => OUTGOING_TIMEOUT_SECONDS, 'ignore_errors' => true, 'follow_location' => 0],
-        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
-    ]);
-    $start = microtime(true);
-    $stream = @fopen(OUTGOING_TEST_URL, 'rb', false, $context);
-    $elapsed = (int) round((microtime(true) - $start) * 1000);
-    if ($stream === false) {
-        $lines[] = "PHP streams: failed after {$elapsed} ms (connection, certificate or timeout)";
-    } else {
-        $status = stream_get_meta_data($stream)['wrapper_data'][0] ?? '';
-        fclose($stream);
-        $lines[] = 'PHP streams: ' . (preg_match('/\s(\d{3})\s?/', (string) $status, $m) ? "HTTP {$m[1]}" : 'response') . ", certificate verified, {$elapsed} ms";
-    }
+$lines[] = '[Outgoing HTTPS to ' . OWN_HOST_URL . ']';
+array_push($lines, ...outgoing_check(OWN_HOST_URL));
+
+$lines[] = '';
+$lines[] = '[Outgoing HTTPS to the address in target.txt]';
+$target = is_file(TARGET_FILE) ? trim((string) file_get_contents(TARGET_FILE)) : '';
+if ($target === '') {
+    $lines[] = 'not tested (no target.txt)';
+} elseif (!str_starts_with($target, ALLOWED_TARGET_PREFIX) || preg_match('/\s/', $target) === 1) {
+    $lines[] = 'not tested (the address must start with ' . ALLOWED_TARGET_PREFIX . ')';
 } else {
-    $lines[] = 'PHP streams: not tested (allow_url_fopen or openssl missing)';
-}
-if (extension_loaded('curl')) {
-    $curl = curl_init(OUTGOING_TEST_URL);
-    curl_setopt_array($curl, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_NOBODY => true,
-        CURLOPT_TIMEOUT => OUTGOING_TIMEOUT_SECONDS,
-        CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2,
-    ]);
-    $ok = curl_exec($curl) !== false;
-    $lines[] = 'cURL: ' . ($ok ? 'HTTP ' . curl_getinfo($curl, CURLINFO_RESPONSE_CODE) . ', certificate verified' : 'failed (connection, certificate or timeout)');
-    curl_close($curl);
-} else {
-    $lines[] = 'cURL: not available';
+    array_push($lines, ...outgoing_check($target));
 }
 
 echo implode("\n", $lines), "\n";

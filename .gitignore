@@ -36,6 +36,39 @@ backups/
 # (for example, tools/php83/). See README.md.
 tools/php*/
 
+# Server-specific application root at the project root, if created by
+# mistake outside public/ (the real file lives only on the server).
+/app_root.php
+
+# Delivery documents and data exports. They may contain the demonstration
+# passwords or production data and are kept outside the repository.
+*.docx
+*.pdf
+*.jsonl
+
+# Test evidence and reports (kept outside the repository).
+junit.xml
+test-evidence/
+
+# Database dumps. database/schema.sql and database/setup/*.sql stay
+# versioned: only dump files and SQL files at the project root are ignored.
+*.dump
+/*.sql
+
+# Private keys and certificates.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# Local editor and agent settings.
+.vscode/
+.idea/
+.claude/settings.local.json
+
 # Operating system files.
 Thumbs.db
 desktop.ini

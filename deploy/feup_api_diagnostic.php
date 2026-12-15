@@ -3,20 +3,22 @@
 /*
  * MedAsset - temporary diagnostic page for the REST API server checks
  * (DEPLOYMENT.md, "API server checks", part B). Upload it only with the
- * developer's authorization, as index.php in its own temporary folder,
- * open it, record the output and delete the folder.
+ * developer's authorization, as index.php in its own temporary folder
+ * under ~/public_html, run the checks and delete everything.
  *
- * Access: the page answers only when the query parameter "t" equals the
- * token stored in token.txt next to it (at least 32 characters, created
- * on the server). Otherwise it answers "Not Found".
+ * Access: the page answers only when the request header
+ * X-Diagnostic-Token equals the token stored OUTSIDE the public folder,
+ * in ~/.medasset-apidiag/token.txt (at least 32 characters, created on
+ * the server). Without it, it answers "Not Found". A header is not
+ * written to the web server access logs, unlike a URL parameter.
  *
- * It reads no configuration, private file or database, and writes
- * nothing. It shows versions and yes/no answers only: no user names,
- * paths, URLs of other users, keys or passwords. Outgoing requests (GET,
- * 3-second timeout, certificate verified, no key):
+ * It does not read the MedAsset application folder, configuration or
+ * database, and writes nothing. It shows versions and yes/no answers
+ * only: no user names, paths, URLs of other users, keys or passwords.
+ * Outgoing requests (GET, 3-second timeout, certificate verified, no key):
  * - https://gnomo.fe.up.pt/ (the server's own public page);
- * - optionally, the HTTPS address in target.txt next to it (for example
- *   the PharmaFlow API base URL). Only addresses starting with
+ * - optionally, the HTTPS address in ~/.medasset-apidiag/target.txt (for
+ *   example the PharmaFlow API base URL). Only addresses starting with
  *   https://gnomo.fe.up.pt/~ are accepted; the address is not shown.
  */
 
@@ -26,15 +28,18 @@ ini_set('display_errors', '0');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 
-const TOKEN_FILE = __DIR__ . '/token.txt';
-const TARGET_FILE = __DIR__ . '/target.txt';
+// Expected location: <home>/public_html/<temporary folder>/index.php.
+const PRIVATE_FOLDER_NAME = '.medasset-apidiag';
+const TOKEN_HEADER = 'HTTP_X_DIAGNOSTIC_TOKEN';
 const TOKEN_MIN_LENGTH = 32;
 const OWN_HOST_URL = 'https://gnomo.fe.up.pt/';
 const ALLOWED_TARGET_PREFIX = 'https://gnomo.fe.up.pt/~';
 const OUTGOING_TIMEOUT_SECONDS = 3;
 
-$token = is_file(TOKEN_FILE) ? trim((string) file_get_contents(TOKEN_FILE)) : '';
-$given = $_GET['t'] ?? '';
+$privateFolder = dirname(__DIR__, 2) . '/' . PRIVATE_FOLDER_NAME;
+$tokenFile = $privateFolder . '/token.txt';
+$token = is_file($tokenFile) ? trim((string) file_get_contents($tokenFile)) : '';
+$given = $_SERVER[TOKEN_HEADER] ?? '';
 if (strlen($token) < TOKEN_MIN_LENGTH || !is_string($given) || !hash_equals($token, $given)) {
     http_response_code(404);
     header('Content-Type: text/plain; charset=UTF-8');
@@ -88,7 +93,7 @@ function outgoing_check(string $url): array
 }
 
 $lines = [];
-$lines[] = 'MedAsset API diagnostic (delete this folder after use)';
+$lines[] = 'MedAsset API diagnostic (delete the temporary folders after use)';
 $lines[] = '';
 $lines[] = '[PHP used by the web server]';
 $lines[] = 'PHP version: ' . PHP_VERSION;
@@ -113,6 +118,7 @@ $lines[] = 'PATH_INFO received: ' . (is_string($pathInfo) && $pathInfo !== ''
     ? preg_replace('/[^A-Za-z0-9\/_-]/', '?', $pathInfo)
     : '(none)');
 $lines[] = 'Reached through URL rewriting: ' . $yes(isset($_SERVER['REDIRECT_URL']) || isset($_SERVER['REDIRECT_STATUS']));
+$lines[] = 'Custom request header received: yes';
 
 $lines[] = '';
 $lines[] = '[Outgoing HTTPS to ' . OWN_HOST_URL . ']';
@@ -120,7 +126,8 @@ array_push($lines, ...outgoing_check(OWN_HOST_URL));
 
 $lines[] = '';
 $lines[] = '[Outgoing HTTPS to the address in target.txt]';
-$target = is_file(TARGET_FILE) ? trim((string) file_get_contents(TARGET_FILE)) : '';
+$targetFile = $privateFolder . '/target.txt';
+$target = is_file($targetFile) ? trim((string) file_get_contents($targetFile)) : '';
 if ($target === '') {
     $lines[] = 'not tested (no target.txt)';
 } elseif (!str_starts_with($target, ALLOWED_TARGET_PREFIX) || preg_match('/\s/', $target) === 1) {

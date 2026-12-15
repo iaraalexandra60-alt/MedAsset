@@ -352,47 +352,100 @@ files, not the PHP used by Apache.
 `AllowOverride` must include `FileInfo` (or `All`) for rewrite rules in
 `.htaccess`.
 
+Results reported by the developer (2026-12-15, part A only):
+
+| Check | Result |
+|---|---|
+| Command-line PHP extensions | `openssl` present; `curl` absent |
+| `allow_url_fopen` (command line) | `1` |
+| Apache modules enabled | `php8.3`, `rewrite`, `userdir` |
+| `userdir.conf` | `AllowOverride All` |
+| `curl` to `https://gnomo.fe.up.pt/` | HTTP 200 |
+| `curl` to the planned PharmaFlow API base URL | HTTP 404 (the server reaches it; nothing is published there yet) |
+
 ### Part B - temporary diagnostic folder (needs authorization)
 
-It does not touch `~/public_html/medasset`. If `.htaccess` is not
-allowed, only the temporary folder answers 500. The page answers only
-with a random token (otherwise "Not Found"), shows no user names, paths
-or keys, and is deleted at the end.
+Isolation and access:
+- The page lives in its own randomly named folder
+  `~/public_html/medasset-apidiag-<random>/` (mode 700). It does not read
+  `~/medasset_app` or `~/public_html/medasset`.
+- The token and the optional target address are stored outside
+  `public_html`, in `~/.medasset-apidiag/` (mode 700, files 600), so a
+  browser cannot reach them.
+- The token is sent in the request header `X-Diagnostic-Token`, which is
+  not written to the access logs (unlike a URL). The requests are made
+  with `curl` in the SSH session itself, reading the token from its
+  file, so the token is never displayed or typed.
+- Without the right header the page answers "Not Found". It shows no
+  user names, paths, keys or the target address.
 
-1. In the SSH session, create the folder and the token (the folder name
-   and the token are random; nothing is printed except the folder name):
+All commands run in the developer's SSH session on gnomo (with the VPN).
+
+1. Create the private folder, the public folder and the token (only the
+   public folder name is printed):
 
    ```
+   P=~/.medasset-apidiag
    D=~/public_html/medasset-apidiag-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')
-   mkdir "$D" && chmod 700 "$D" && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$D/token.txt" && chmod 600 "$D/token.txt" && basename "$D"
+   mkdir -m 700 "$P" && mkdir -m 700 "$D" && (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$P/token.txt") && basename "$D"
    ```
 
-2. Copy `deploy/feup_api_diagnostic.php` with FileZilla into that folder
-   as `index.php`, then `chmod 600 "$D/index.php"`. If the page later
-   answers 403, use `chmod 755 "$D"` and `chmod 644 "$D/index.php"`.
-3. Optional, for the PharmaFlow address: write its HTTPS base URL in
-   `"$D/target.txt"` (mode 600) with `nano`. Only addresses starting with
-   `https://gnomo.fe.up.pt/~` are tested; the page never shows them.
-4. Read the token on the server (`cat "$D/token.txt"`); do not share it.
-   With the VPN, open
-   `https://gnomo.fe.up.pt/~<user>/<folder>/index.php/v1/check?t=<token>`.
-   Expected: `PATH_INFO received: /v1/check`, and the lines for
-   `openssl`, `curl`, `allow_url_fopen`, `mod_rewrite` and the outgoing
-   HTTPS tests.
-5. Create `"$D/.htaccess"` (mode 644) with `nano`:
+   If `mkdir` reports that `~/.medasset-apidiag` exists, stop and remove
+   the leftovers of an earlier check (step 6) first.
+
+2. Copy `deploy/feup_api_diagnostic.php` with FileZilla into the folder
+   printed in step 1, then:
 
    ```
-   RewriteEngine On
-   RewriteBase /~<user>/<folder>/
-   RewriteRule ^api/v1/(.*)$ index.php/v1/$1 [L]
+   mv "$D/feup_api_diagnostic.php" "$D/index.php" && chmod 600 "$D/index.php" && sha256sum "$D/index.php"
    ```
 
-   Open `https://gnomo.fe.up.pt/~<user>/<folder>/api/v1/check?t=<token>`.
+   Compare the hash with the local file.
+
+3. Optional - the PharmaFlow address for the outgoing HTTPS test (kept
+   private, never shown by the page):
+
+   ```
+   (umask 077; printf '%s\n' 'https://gnomo.fe.up.pt/~<pharmaflow-user>/pharmaflow/public/api/v1/' > "$P/target.txt")
+   ```
+
+4. PATH_INFO, the Apache PHP and outgoing HTTPS:
+
+   ```
+   U="https://gnomo.fe.up.pt/~$(whoami)/$(basename "$D")"
+   curl -sS -o /dev/null -w 'without token: %{http_code}\n' "$U/index.php/v1/check"
+   curl -sS -o /dev/null -w 'token file via the web: %{http_code}\n' "https://gnomo.fe.up.pt/~$(whoami)/.medasset-apidiag/token.txt"
+   curl -sS -H "X-Diagnostic-Token: $(cat "$P/token.txt")" "$U/index.php/v1/check"
+   ```
+
+   Expected: `without token: 404`, `token file via the web: 404`, then the
+   page with `PATH_INFO received: /v1/check`,
+   `Custom request header received: yes` (so `X-API-Key` will also reach
+   PHP) and the lines for `openssl`, `curl`, `allow_url_fopen`,
+   `mod_rewrite` and the outgoing HTTPS tests. If the page answers 403,
+   run `chmod 755 "$D" && chmod 644 "$D/index.php"` and repeat.
+
+5. URL rewriting:
+
+   ```
+   printf 'RewriteEngine On\nRewriteBase /~%s/%s/\nRewriteRule ^api/v1/(.*)$ index.php/v1/$1 [L]\n' "$(whoami)" "$(basename "$D")" > "$D/.htaccess" && chmod 644 "$D/.htaccess"
+   curl -sS -H "X-Diagnostic-Token: $(cat "$P/token.txt")" "$U/api/v1/check"
+   ```
+
    Expected: `PATH_INFO received: /v1/check` and
    `Reached through URL rewriting: yes`. A 500 error means rewrite rules
    are not allowed in `.htaccess` (only this folder is affected).
-6. Delete the folder: `rm -r "$D"`, check with `ls ~/public_html`, and
-   confirm that both URLs answer "Not Found".
+
+6. Delete everything and check:
+
+   ```
+   rm -r "$D" "$P"
+   ls -la ~ ~/public_html
+   curl -sS -o /dev/null -w 'page after removal: %{http_code}\n' "$U/index.php/v1/check"
+   ```
+
+   Expected: no `medasset-apidiag-*` folder in `public_html`, no
+   `.medasset-apidiag` in the home folder, and `page after removal: 404`.
 
 ### Part C - after the checks (needs authorization)
 

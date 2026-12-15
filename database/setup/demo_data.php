@@ -25,7 +25,9 @@ const DEMO_USERS = [
 ];
 
 /**
- * Code, name, type, department code and location (D022).
+ * Code, name, type, department code and location. EQ-0001 to EQ-0006 are
+ * the Assignment 2 items; EQ-0007 to EQ-0011 are the infusion pumps added
+ * for the integration with PharmaFlow (D022): six infusion pumps in total.
  */
 const DEMO_EQUIPMENT = [
     ['EQ-0001', 'Infusion Pump', 'infusion_pump', 'ICU', 'ICU Room 3'],
@@ -34,6 +36,11 @@ const DEMO_EQUIPMENT = [
     ['EQ-0004', 'Ventilator', 'ventilator', 'ICU', 'ICU Room 1'],
     ['EQ-0005', 'Ultrasound Scanner', 'ultrasound_scanner', 'RAD', 'Ultrasound Room 2'],
     ['EQ-0006', 'ECG Machine', 'ecg_machine', 'CARD', 'Exam Room 4'],
+    ['EQ-0007', 'Infusion Pump', 'infusion_pump', 'ICU', 'ICU Room 2'],
+    ['EQ-0008', 'Infusion Pump', 'infusion_pump', 'CARD', 'Cardiac Care Unit Bay 2'],
+    ['EQ-0009', 'Infusion Pump', 'infusion_pump', 'ED', 'Resuscitation Bay 2'],
+    ['EQ-0010', 'Infusion Pump', 'infusion_pump', 'ONC', 'Day Treatment Unit Bay 1'],
+    ['EQ-0011', 'Infusion Pump', 'infusion_pump', 'ONC', 'Day Treatment Unit Bay 2'],
 ];
 
 const DEMO_FAULT = ['EQ-0003', 'demo.nurse', 'Fictional demonstration fault: the device fails its self-test.'];

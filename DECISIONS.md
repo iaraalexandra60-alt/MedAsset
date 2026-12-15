@@ -803,3 +803,117 @@ Restarting the identifiers makes the first report after the reset number
 - Backups are kept in the private folder `backups/` (ignored by Git).
 - Re-running `setup_production_database.php` recreates the demonstration
   fault on EQ-0003.
+
+## D021 — Integration with PharmaFlow through REST APIs
+
+**Date:** 2026-12-15
+**Status:** Accepted (contracts of the endpoints still to be agreed)
+
+### Context
+
+Assignment 3 integrates MedAsset with PharmaFlow, a hospital application
+for medicines and medication orders developed by another student. Both
+applications run on the FEUP server (gnomo) with their own code and
+databases. The two Must have features need data from the other
+application: available infusion pumps (PharmaFlow asks MedAsset) and the
+demand for infusion pumps per department (MedAsset asks PharmaFlow).
+
+### Decision
+
+- The applications exchange data only through REST APIs. Neither reads
+  the other's database.
+- HTTPS and JSON; paths versioned under `/api/v1`.
+- Each application authenticates with the header `X-API-Key`. There is
+  one key per direction. Keys are kept only in the private configuration
+  files, never in Git, logs or documentation.
+- Requests to the other application time out after 3 seconds.
+  Unavailability, invalid responses and errors are handled without
+  breaking the calling page.
+- Common error format: `{"error": {"code": "...", "message": "..."}}`.
+- Shared department codes (D022) and the equipment type `infusion_pump`.
+- Managers are not assigned to departments; MedAsset shows the demand
+  for every department.
+- Reporting faults from PharmaFlow (Should have) is postponed until the
+  Must have features are complete.
+- API.md records what is agreed and which contracts are still pending.
+
+### Rationale
+
+REST over HTTPS with JSON is simple to implement in plain PHP, needs no
+new dependency and keeps the applications independent. A key per
+direction lets each side change or revoke its key. A short timeout keeps
+the MedAsset pages usable when PharmaFlow is slow or down.
+
+### Consequences
+
+- SPEC.md section 3 now includes the integration with PharmaFlow;
+  integration with other systems stays out of scope.
+- The API, its authentication and the PharmaFlow client are not
+  implemented yet. Their contracts must be agreed before implementation.
+- The server must support the agreed URL `/medasset/api/v1` and outgoing
+  HTTPS requests; this has not been checked on gnomo yet.
+
+## D022 — Departments, equipment types and migration 001
+
+**Date:** 2026-12-15
+**Status:** Accepted
+
+### Context
+
+The integration needs department codes shared with PharmaFlow and a way
+to find infusion pumps. In Assignment 2, `equipment.department` was free
+text and there was no equipment type. The development and production
+databases already contain data that must be kept, and the code had no
+migration mechanism: the setup scripts only create a schema or accept
+one that already matches.
+
+### Decision
+
+- New table `departments (code, name)` with the codes ICU, CARD, ED,
+  RAD and ONC. It is reference data, created with the schema.
+- `equipment.department` (text) is replaced by `equipment.department_code`,
+  a foreign key to `departments(code)` with ON DELETE RESTRICT. Queries
+  join `departments` and return the name with the same alias
+  (`department`), so the screens show the same names.
+- New column `equipment.equipment_type` with a fixed list (CHECK):
+  `infusion_pump`, `patient_monitor`, `defibrillator`, `ventilator`,
+  `ultrasound_scanner`, `ecg_machine`.
+- New index on `(department_code, equipment_type)`.
+- New table `schema_migrations (version, applied_at)`.
+- `database/migrations/001_departments_and_equipment_types.sql` converts
+  the Assignment 2 structure, run by `database/setup/migrate_database.php`
+  (`--environment=test|development|production`, optional `--dry-run`):
+  - one transaction, with a transaction-level advisory lock;
+  - department codes from the exact department names, types from the
+    equipment names; an unknown value stops the migration with no change;
+  - the old column is dropped only after every row has a code and a type;
+  - the result must match `database/schema.sql` before committing;
+  - a database already in the current structure is left unchanged.
+- `database/schema.sql` describes the final structure and records the
+  migration, so new databases start at the current version. The setup
+  scripts refuse the Assignment 2 structure and point to the migration.
+- Five infusion pumps (EQ-0007 to EQ-0011) are added to the
+  demonstration data by `create_missing_demo_equipment()`, which only
+  creates missing codes and never changes accounts, fault reports or
+  work orders (`database/setup/add_demo_equipment.php`).
+
+### Rationale
+
+A code table keeps department codes consistent between the applications
+and prevents typing errors, while the interface keeps the full names. A
+CHECK list for types follows the existing pattern for user roles. A
+small, explicit migration with checks keeps every record and identifier
+and is easy to explain and test.
+
+### Consequences
+
+- Availability and the maintenance workflow are unchanged: they still
+  depend only on work orders.
+- `tests/Fixtures/assignment2_schema.sql` (a copy of the Assignment 2
+  schema) is used to test the migration in temporary schemas.
+- The test database has been migrated. The development and production
+  databases still use the Assignment 2 structure and must be migrated
+  (with a dry run and a backup first) before the new code is deployed.
+- The demonstration-activity reset (D020) now includes the new columns
+  in its equipment fingerprint.
+

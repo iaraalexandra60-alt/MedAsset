@@ -300,6 +300,26 @@ the page opens. On 2026-11-19 `gnomo.fe.up.pt` did not resolve without
 the VPN, so the application may be reachable only from the FEUP network
 or VPN; this affects how the professors can open it.
 
+## Assignment 3 changes (not deployed)
+
+The `assignment-3` branch changes the database structure (D022). The
+deployed application (Assignment 2) must not receive the new code
+before the production database is migrated, because the new queries
+read `departments` and `equipment.department_code`. Planned order, each
+step only with the developer's authorization:
+
+1. Back up the production data.
+2. `php database/setup/migrate_database.php --environment=production --dry-run`,
+   then the same command without `--dry-run`.
+3. Copy the changed files (including `database/migrations/`), then
+   `php database/setup/add_demo_equipment.php --environment=production`
+   (with `--dry-run` first).
+4. The reset script on the server (`database/setup/demo_activity.php`)
+   must be replaced by the new version together with the migration:
+   the old version reads the removed `equipment.department` column.
+
+None of these steps has been executed.
+
 ## Demonstration activity reset (D020)
 
 Empties the fault reports and work orders of the schema `medasset`, so

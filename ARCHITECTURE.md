@@ -47,8 +47,11 @@ environment before selecting version-specific features.
 | views/ | PHP templates that display data and forms (no SQL). |
 | config/ | Configuration examples (committed) and private local configuration and credentials (ignored by Git). |
 | database/ | Versioned SQL scripts and fictional demonstration data. |
-| database/setup/ | Local role and database setup, the PDO connection check, schema application (test and development) and fictional demonstration data. |
+| database/migrations/ | SQL migrations that convert an existing database to the current structure (D022). |
+| database/setup/ | Local role and database setup, the PDO connection check, schema application, migrations (`migrate_database.php`) and fictional demonstration data. |
 | tests/ | Automated tests for logic, persistence and critical workflows. |
+| tests/Fixtures/ | Fixed test inputs, such as the Assignment 2 schema used by the migration tests. |
+| API.md | Agreed decisions and draft contracts of the PharmaFlow integration. |
 | SPEC.md | Product scope, requirements and acceptance criteria. |
 | ARCHITECTURE.md | Technical organization and boundaries. |
 | CLAUDE.md | Project instructions for the coding agent. |
@@ -217,17 +220,23 @@ the Europe/Lisbon time zone.
 
 ### 5.2. Database schema
 
-`database/schema.sql` defines four tables (decision D012):
+`database/schema.sql` defines the current structure (decisions D012
+and D022):
 
 | Table | Purpose | Key relationships |
 |---|---|---|
+| `schema_migrations` | Migrations included in the database. | — |
+| `departments` | Shared department codes and names (reference data). | — |
 | `users` | Demonstration accounts, one role each. | — |
-| `equipment` | Inventory with code, name, department and location. | — |
+| `equipment` | Inventory with code, name, type, department and location. | `department_code` → `departments` |
 | `fault_reports` | One reported malfunction. | `equipment_id` → `equipment`, `reported_by_user_id` → `users` |
 | `work_orders` | Lifecycle of the maintenance for one report, including approval. | `fault_report_id` → `fault_reports` (UNIQUE), technician and managers → `users` |
 
 Guaranteed by the database:
 - Server-generated identifiers; unique `username` and equipment `code`.
+- Equipment department codes that exist in `departments`; equipment
+  types from a fixed list; department codes of two to ten capital
+  letters.
 - Existing referenced records, and no deletion of referenced records
   (`ON DELETE RESTRICT`).
 - At most one work order per fault report (UNIQUE NOT NULL foreign key).
@@ -252,6 +261,20 @@ Enforced by the application code:
 `database/setup/apply_test_schema.php` applies the schema to the test
 database after checking the configuration and the effective connection
 identity. It never drops or recreates existing tables.
+
+Queries read the department name through `departments` and return it as
+`department`, so views did not change when the code table was added.
+
+### 5.3. Migrations
+
+A database created from `database/schema.sql` is already current. An
+existing database in the Assignment 2 structure is converted with
+`php database/setup/migrate_database.php --environment=<name>`
+(`--dry-run` runs it and rolls it back). The setup scripts refuse the
+Assignment 2 structure and point to this command. Each migration runs
+in one transaction under an advisory lock, stops on data it cannot map,
+and is checked against `database/schema.sql` before committing. Applied
+versions are recorded in `schema_migrations` (D022).
 
 ## 6. Authentication and security
 
@@ -420,6 +443,33 @@ checked yet.
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
-| Database schema | Applied to `medasset_test` and `medasset_dev` | `medasset_dev` contains fictional demonstration data from `database/setup/setup_dev_database.php`. |
+| Database schema | Current structure (D022) in `medasset_test`; Assignment 2 structure in `medasset_dev` and production | `medasset_test` was migrated on 2026-12-15. `medasset_dev` and production keep their data and must be migrated with `migrate_database.php` (dry run and backup first) before the new code runs there. |
+| URL `/medasset/api/v1` on gnomo | Not verified | Needs URL rewriting (`.htaccess` with `mod_rewrite`, or `AllowOverride`). Check on the server before implementing the API entry point (D021). |
+| Outgoing HTTPS requests from the Apache PHP on gnomo | Not verified | Needs the `openssl` extension and `allow_url_fopen` (or `curl`). The local PHP 8.3 build has neither `openssl` nor `curl`; local tests can use plain HTTP to `127.0.0.1`. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
 | FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`. Correction (2026-11-21): "no tables" was wrong; the query used `information_schema`, which hides tables without privileges. The step 7 `--check` (with `to_regclass()`) found `public.users` owned by another account, and `public` contains many objects of other accounts; MedAsset therefore uses its own schema `medasset` (D019), and the account can create schemas. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Confirmed at runtime by the temporary diagnostic page (DEPLOYMENT.md step 4, 2026-11-21): Apache PHP 8.3.6 (`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as the developer's user; HTTPS; private folder, configuration and log usable; database connection OK from the web server. Deployed on 2026-11-21 (commit `ad7fa3f`, schema `medasset`); browser checks with the VPN passed. Limitation: `gnomo.fe.up.pt` has no public DNS record, so the application is reachable only with the FEUP VPN or on the FEUP network; no public address of this hosting was found (DEPLOYMENT.md, execution record). |
+
+## 11. Integration with PharmaFlow (planned)
+
+Decisions: D021. Agreed points and draft contracts: API.md. Only the
+data model (departments, equipment types, D022) is implemented; the
+design below is the plan for the next steps and may change when the
+contracts are agreed.
+
+- **Incoming API.** A separate entry point, `public/api.php`, for
+  `/api/v1/...` requests: no session, cookies, CSRF or HTML; JSON
+  responses with the agreed error format; an explicit allowlist of
+  method and path; the `X-API-Key` header compared with the key in the
+  private configuration (`hash_equals`), never logged. The business
+  rules stay in `src/` and are reused (availability, fault reporting).
+- **Outgoing client.** A small PHP function that calls PharmaFlow with
+  a 3-second timeout, certificate verification and the `X-API-Key`
+  header, and checks the status code, the JSON and its shape. PHP
+  streams are enough; no new dependency.
+- **Manager dashboard.** A section with the demand for infusion pumps
+  per department. If PharmaFlow fails, the section shows that the
+  information is not available, the failure is logged privately (D017)
+  and the rest of the dashboard still works.
+- **Configuration.** The incoming key, the PharmaFlow base URL and the
+  outgoing key live in the private configuration of each environment.
+

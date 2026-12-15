@@ -30,6 +30,7 @@ The FEUP hosting checks and publication are still pending.
 | [DECISIONS.md](DECISIONS.md) | Recorded decisions and their reasons. |
 | [CLAUDE.md](CLAUDE.md) | Instructions for the coding agent. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Step-by-step FEUP deployment guide with exact folders, file paths, the temporary diagnostic page (`deploy/feup_diagnostic.php`) and the checks. Prepared, not executed. |
+| [API.md](API.md) | PharmaFlow integration (Assignment 3): agreed decisions and draft endpoint contracts, not agreed yet. |
 | [MANUAL_REVIEW.md](MANUAL_REVIEW.md) | Manual interface checks per screen (SPEC.md section 10.2): action, expected result, automated evidence, observed result and status. |
 
 ## Verified setup
@@ -228,8 +229,9 @@ Observed result: `PHPUnit 13.4.7 by Sebastian Bergmann and contributors.`
 ## Database schema
 
 The schema is defined in [database/schema.sql](database/schema.sql)
-(tables `users`, `equipment`, `fault_reports`, `work_orders`).
-See ARCHITECTURE.md section 5.2 and DECISIONS.md D012.
+(tables `schema_migrations`, `departments`, `users`, `equipment`,
+`fault_reports`, `work_orders`). See ARCHITECTURE.md sections 5.2 and
+5.3 and DECISIONS.md D012 and D022.
 
 Applied to `medasset_test` (below) and to `medasset_dev` (see
 "Development database and demonstration accounts").
@@ -257,6 +259,42 @@ Observed results (2026-11-18, Git Bash):
 Re-run on 2026-11-19 after the script started using the shared
 `database/setup/schema_setup.php` (which also compares the existing
 columns with the expected ones): `All schema tables already exist. No changes made.`
+
+### Migration 001 (Assignment 3, D022)
+
+A database in the Assignment 2 structure is converted with:
+
+```bash
+php database/setup/migrate_database.php --environment=test --dry-run
+php database/setup/migrate_database.php --environment=test
+```
+
+`--environment` is required (`test`, `development` or `production`).
+`--dry-run` runs the migration and rolls it back. The setup scripts
+(`apply_test_schema.php`, `setup_dev_database.php`,
+`setup_production_database.php`) refuse the Assignment 2 structure and
+point to this command.
+
+Observed on `medasset_test` (2026-12-15, PHP 8.3.36, Git Bash):
+
+| Run | Output |
+|---|---|
+| Without `--environment` | Usage message, `No changes made.` (exit code 1) |
+| `--dry-run` | `Structure before: assignment2.` / `Dry run: migration 001 would apply successfully. Rolled back; no changes made.` / `Structure after: assignment2.` (exit code 0) |
+| Migration | `Structure before: assignment2.` / `Migration 001 applied: departments, department codes and equipment types.` / `Structure after: current.` (exit code 0) |
+| Second run | `Structure before: current.` / `Already in the current structure. No changes made.` (exit code 0) |
+
+`medasset_test` had no rows before and after. `medasset_dev` and the
+production database were not migrated: they keep the Assignment 2
+structure and their data (checked read-only on 2026-12-15: `medasset_dev`
+structure `assignment2`, 5 users, 6 equipment items, 6 fault reports,
+6 work orders).
+
+`php database/setup/add_demo_equipment.php --environment=development`
+(or `production`, with `--dry-run` first) adds the missing
+demonstration equipment (EQ-0007 to EQ-0011) after the migration. It has
+been tested through its function only; it has not been run on any
+database.
 
 ## Development database and demonstration accounts
 
@@ -470,7 +508,25 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
-Observed result of `php tools/phpunit.phar` (2026-11-22, Git Bash, after
+Assignment 3, data model (2026-12-15, Git Bash, `medasset_test` migrated):
+
+| Run | Result |
+|---|---|
+| Baseline before any Assignment 3 change, PHP 8.3.36 + PHPUnit 12.5.44 | `OK (322 tests, 1492 assertions)`, exit code 0 |
+| First full run after the changes, PHP 8.3.36 | 10 failures, all in test expectations: HTTP tests expecting the old fixture department text `Test Department`, a fixed equipment count of 6 in the reset test, and three wrong SQLSTATE or data choices in the new department tests (`23001` for ON DELETE RESTRICT, `22001` for a code longer than `varchar(10)`, a duplicate-name case that also broke the code format). Expectations corrected; no application code changed |
+| Second run, PHP 8.3.36 | 1 failure: a second fixed count of 6 in the reset test; corrected |
+| Final run, PHP 8.3.36 + PHPUnit 12.5.44 | `OK (361 tests, 1625 assertions)`, exit code 0 |
+| Final run, PHP 8.5.12 + PHPUnit 13.4.7 | `OK (361 tests, 1625 assertions)`, exit code 0 |
+| Negative control | `location` changed to `varchar(120)` in `schema.sql`: the structure comparison test failed; file restored (same SHA-256) |
+
+Compared with the baseline JUnit report, no test was removed: the data
+set "equipment without department" became "equipment without department
+code" plus "equipment without type"; 39 more tests in total
+(MigrationTest 12, DepartmentAndEquipmentTypeTest 22, DemoEquipmentTest 4,
+SchemaConstraintsTest +1). After the runs, `medasset_test` had no rows
+and no temporary schemas.
+
+Earlier result (Assignment 2): observed result of `php tools/phpunit.phar` (2026-11-22, Git Bash, after
 the demonstration activity reset, D020): `OK (322 tests, 1492 assertions)`,
 exit code 0. The same suite with
 `tools/php83/php.exe tools/phpunit-12.phar` (PHP 8.3.36):
@@ -807,7 +863,10 @@ here until they are executed and verified.
 
 | Item | Status |
 |---|---|
-| FEUP publication | Steps 1 to 4 of [DEPLOYMENT.md](DEPLOYMENT.md) done on 2026-11-21 (folders, private configuration, diagnostic). Steps 5 to 10 not authorized yet: transfer of the application files, tables and demonstration accounts, availability, checks with the VPN (sign-in, workflow, cookie, refusals, private files not reachable) and access without the VPN. |
+| FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
+| Migration of `medasset_dev` and production (Assignment 3) | Not done. Dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
+| PharmaFlow integration: API entry point, `GET /api/v1/equipment`, PharmaFlow client and dashboard section | Not started; contracts to be agreed (API.md). |
+| Server checks for the integration | Not done: URL rewriting for `/medasset/api/v1` and outgoing HTTPS from the Apache PHP on gnomo. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

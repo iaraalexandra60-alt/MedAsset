@@ -13,6 +13,11 @@ and technicians to record their interventions.
 The MVP supports the workflow from fault reporting to approval for
 return to service, while keeping equipment availability visible.
 
+Assignment 3 adds an integration with PharmaFlow, another hospital
+application that manages medicines and medication orders. The two
+applications keep separate code and databases and exchange data through
+REST APIs (section 11).
+
 ## 2. Target users
 
 ### Healthcare Professional
@@ -43,6 +48,8 @@ record the actions performed on each work order.
 - Return-to-service approval by authorised managers.
 - Dashboard with equipment availability counts and corrective
   maintenance indicators.
+- Shared department codes and equipment types (sections 6.2 and 6.6).
+- Integration with PharmaFlow through REST APIs (section 11).
 
 ### Out of scope
 
@@ -50,7 +57,7 @@ record the actions performed on each work order.
 - Predictive maintenance.
 - Spare parts and procurement management.
 - Priority scoring and cost tracking.
-- Integration with hospital information systems.
+- Integration with hospital information systems other than PharmaFlow.
 - Reassignment of work orders to a different technician.
 - Draft saving of corrective actions.
 - Comments or additional reports attached to a work order.
@@ -297,7 +304,14 @@ approvals with the users responsible for those actions.
 Represents an individual medical device.
 
 Required information includes a unique equipment ID, a unique
-equipment code, name, department and location.
+equipment code, name, type, department and location.
+
+The department is one of the departments in section 6.6. The screens
+show the department name.
+
+The type is one of: `infusion_pump`, `patient_monitor`,
+`defibrillator`, `ventilator`, `ultrasound_scanner`, `ecg_machine`.
+The integration with PharmaFlow uses `infusion_pump` (section 11).
 
 Equipment availability is determined by its work orders:
 - "Unavailable" when a pending work order exists.
@@ -352,6 +366,23 @@ as the work order progresses through its lifecycle.
 
 Equipment details provide access to the history of linked reports,
 work orders, interventions and approvals.
+
+### 6.6. Department
+
+Represents a hospital department. Each department has a short code
+shared with PharmaFlow and a name shown in the interface.
+
+| Code | Name |
+|---|---|
+| ICU | Intensive Care Unit |
+| CARD | Cardiology |
+| ED | Emergency Department |
+| RAD | Radiology |
+| ONC | Oncology |
+
+Each equipment item belongs to exactly one department. A department
+can have many equipment items, or none. Users are not linked to a
+department.
 
 ## 7. Screens and user interactions
 
@@ -648,3 +679,47 @@ The result is recorded in MANUAL_REVIEW.md (check M1).
 
 For each manual check, record the expected result, observed result
 and any correction required.
+
+## 11. Integration with PharmaFlow (Assignment 3)
+
+### 11.1. Goal
+
+PharmaFlow manages medicines and medication orders. Both applications
+run on the FEUP server (gnomo). They keep separate code and databases
+and exchange data through REST APIs over HTTPS, with JSON. API.md
+describes the agreed decisions and the contracts still to be agreed.
+
+### 11.2. Features
+
+Status on the `assignment-3` branch: only the data prerequisites in
+section 11.3 are implemented. The features below are planned.
+
+| Priority | Feature | Status |
+|---|---|---|
+| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Planned |
+| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of pending medication orders that need an infusion pump. | Planned |
+| Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
+| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |
+
+Rules:
+- An infusion pump is available when it has no pending work order
+  (section 5.7). The integration does not change how availability or
+  the maintenance workflow work.
+- Managers see the demand of every department. Managers are not
+  assigned to departments.
+- If PharmaFlow does not answer, answers with an error or sends an
+  invalid response, MedAsset shows that the information is not
+  available and keeps working.
+
+### 11.3. Data prerequisites (implemented)
+
+- Departments with the shared codes (section 6.6).
+- An equipment type for every equipment item (section 6.2).
+- Demonstration data with eleven equipment items, six of them infusion
+  pumps: two in ICU, one in CARD, one in ED and two in ONC.
+- Existing databases are converted by a migration that keeps every
+  record and identifier (DECISIONS.md D022).
+
+These changes are validated on the test database only. The development
+and production databases have not been migrated yet.
+

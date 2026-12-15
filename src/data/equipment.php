@@ -93,6 +93,49 @@ function find_equipment_with_pending_status(PDO $pdo, int $equipmentId): ?array
 }
 
 /**
+ * Returns the department with this code (exact match), or null.
+ *
+ * @return array{code: string, name: string}|null
+ */
+function find_department(PDO $pdo, string $code): ?array
+{
+    $statement = $pdo->prepare('SELECT code, name FROM departments WHERE code = :code');
+    $statement->execute(['code' => $code]);
+    $department = $statement->fetch();
+
+    return $department === false ? null : $department;
+}
+
+/**
+ * Lists the equipment of one department, optionally of one type, with
+ * its pending status, in one query ordered by code. The pending status
+ * uses the same rule as the inventory (PENDING_WORK_ORDER_EXISTS_SQL).
+ *
+ * @return list<array{code: string, name: string, location: string, department_code: string, department_name: string, equipment_type: string, has_pending_work_order: bool}>
+ */
+function list_department_equipment_with_pending_status(PDO $pdo, string $departmentCode, ?string $equipmentType): array
+{
+    $parameters = ['department_code' => $departmentCode];
+    $typeCondition = '';
+    if ($equipmentType !== null) {
+        $typeCondition = ' AND e.equipment_type = :equipment_type';
+        $parameters['equipment_type'] = $equipmentType;
+    }
+
+    $statement = $pdo->prepare(
+        'SELECT e.code, e.name, e.location, e.department_code, d.name AS department_name, e.equipment_type, '
+        . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS has_pending_work_order
+         FROM equipment e
+         JOIN departments d ON d.code = e.department_code
+         WHERE e.department_code = :department_code' . $typeCondition . '
+         ORDER BY e.code'
+    );
+    $statement->execute($parameters);
+
+    return $statement->fetchAll();
+}
+
+/**
  * The maintenance history of an equipment item (SPEC.md section 7.2):
  * each fault report with its work order and the users responsible for
  * each step, newest first, in one query.

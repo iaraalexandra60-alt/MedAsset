@@ -68,7 +68,11 @@ final class TestData
         return "TEST-{$name}-{$this->suffix}";
     }
 
-    public function createEquipment(string $name = 'eq'): int
+    /**
+     * Creates an equipment item. The department must be one of the
+     * reference codes created by database/schema.sql (D022).
+     */
+    public function createEquipment(string $name = 'eq', string $departmentCode = 'ICU', string $equipmentType = 'infusion_pump'): int
     {
         $statement = $this->pdo->prepare(
             'INSERT INTO equipment (code, name, equipment_type, department_code, location)
@@ -78,8 +82,8 @@ final class TestData
         $statement->execute([
             'code' => $this->equipmentCode($name),
             'name' => 'Fictional Infusion Pump',
-            'equipment_type' => 'infusion_pump',
-            'department_code' => 'ICU', // Reference data from database/schema.sql (D022).
+            'equipment_type' => $equipmentType,
+            'department_code' => $departmentCode,
             'location' => 'Test Room 1',
         ]);
 

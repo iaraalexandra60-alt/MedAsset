@@ -88,7 +88,7 @@ final class InventoryHttpTest extends TestCase
         $this->assertAvailabilityRow($response->body, $this->data->equipmentCode('available'), 'available', 'Available');
         $this->assertAvailabilityRow($response->body, $this->data->equipmentCode('pending'), 'unavailable', 'Unavailable');
         $this->assertAvailabilityRow($response->body, $this->data->equipmentCode('approved'), 'available', 'Available');
-        $this->assertStringContainsString('Test Department', $response->body);
+        $this->assertStringContainsString('Intensive Care Unit', $response->body); // Department name of the fixture's code ICU (D022).
         $this->assertStringContainsString('Test Room 1', $response->body);
         unset($available, $approved);
     }

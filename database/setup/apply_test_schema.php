@@ -39,7 +39,7 @@ try {
 
     $result = ensure_schema($pdo);
     echo $result === 'applied'
-        ? 'Schema applied: users, equipment, fault_reports, work_orders.' . PHP_EOL
+        ? 'Schema applied (current structure, database/schema.sql).' . PHP_EOL
         : 'All schema tables already exist. No changes made.' . PHP_EOL;
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Schema not applied: ' . $exception->getMessage() . PHP_EOL);

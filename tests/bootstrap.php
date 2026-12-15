@@ -14,3 +14,4 @@ require_once __DIR__ . '/Support/ConcurrentWorkers.php';
 require_once __DIR__ . '/Support/HttpServer.php';
 require_once __DIR__ . '/Support/HttpClient.php';
 require_once __DIR__ . '/Support/ErrorLogCapture.php';
+require_once __DIR__ . '/Support/TemporarySchema.php';

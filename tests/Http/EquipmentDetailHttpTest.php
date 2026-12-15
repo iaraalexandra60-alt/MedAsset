@@ -48,7 +48,7 @@ final class EquipmentDetailHttpTest extends HttpTestCase
         $this->assertSame(200, $response->status);
         $body = $response->body;
         $this->assertStringContainsString($this->data->equipmentCode(), $body);
-        $this->assertStringContainsString('Test Department', $body);
+        $this->assertStringContainsString('Intensive Care Unit', $body); // Department name of the fixture's code ICU (D022).
         $this->assertStringContainsString('Test Room 1', $body);
         $this->assertMatchesRegularExpression('#status--unavailable">\s*Unavailable#', $body);
         $this->assertStringContainsString('Equipment already reported — maintenance pending', $body);

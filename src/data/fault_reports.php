@@ -111,10 +111,11 @@ function find_fault_report_confirmation(PDO $pdo, int $faultReportId): ?array
     $statement = $pdo->prepare(
         'SELECT f.id AS fault_report_id, f.submitted_at, f.reported_by_user_id,
                 w.id AS work_order_id,
-                e.id AS equipment_id, e.code, e.name, e.department, e.location
+                e.id AS equipment_id, e.code, e.name, d.name AS department, e.location
          FROM fault_reports f
          JOIN work_orders w ON w.fault_report_id = f.id
          JOIN equipment e ON e.id = f.equipment_id
+         JOIN departments d ON d.code = e.department_code
          WHERE f.id = :id'
     );
     $statement->execute(['id' => $faultReportId]);

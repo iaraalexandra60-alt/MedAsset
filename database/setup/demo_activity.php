@@ -121,7 +121,7 @@ function reset_demo_activity(PDO $pdo, string $schema): array
 
     $fingerprint = static fn (): array => [
         'users' => $pdo->query("SELECT count(*), md5(coalesce(string_agg(id || ':' || username || ':' || role || ':' || password_hash, ',' ORDER BY id), '')) FROM {$quoted}.users")->fetch(PDO::FETCH_NUM),
-        'equipment' => $pdo->query("SELECT count(*), md5(coalesce(string_agg(id || ':' || code || ':' || name || ':' || department || ':' || location, ',' ORDER BY id), '')) FROM {$quoted}.equipment")->fetch(PDO::FETCH_NUM),
+        'equipment' => $pdo->query("SELECT count(*), md5(coalesce(string_agg(id || ':' || code || ':' || name || ':' || equipment_type || ':' || department_code || ':' || location, ',' ORDER BY id), '')) FROM {$quoted}.equipment")->fetch(PDO::FETCH_NUM),
     ];
 
     $pdo->beginTransaction();

@@ -122,7 +122,7 @@ final class DemoActivityResetTest extends TestCase
         $result = reset_demo_activity($this->pdo, $this->schema);
 
         $this->assertSame(
-            ['deleted_fault_reports' => 2, 'deleted_work_orders' => 2, 'users' => 5, 'equipment' => 6],
+            ['deleted_fault_reports' => 2, 'deleted_work_orders' => 2, 'users' => 5, 'equipment' => count(DEMO_EQUIPMENT)],
             $result
         );
         $this->assertSame($users, $this->pdo->query('SELECT id, username, role, password_hash FROM users ORDER BY id')->fetchAll());
@@ -132,7 +132,7 @@ final class DemoActivityResetTest extends TestCase
             $this->assertFalse((bool) $item['has_pending_work_order'], $item['code'] . ' is Available.');
         }
         $figures = fetch_dashboard_figures($this->pdo);
-        $this->assertSame(6, $figures['available_equipment']);
+        $this->assertSame(count(DEMO_EQUIPMENT), $figures['available_equipment']);
         $this->assertSame(0, $figures['unavailable_equipment']);
         $this->assertSame(0, $figures['open_work_orders']);
         $this->assertSame(0, $figures['ongoing_work_orders']);

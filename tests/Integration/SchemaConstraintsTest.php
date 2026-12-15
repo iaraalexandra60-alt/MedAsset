@@ -328,7 +328,8 @@ final class SchemaConstraintsTest extends TestCase
             'user without role' => ['users', 'role'],
             'user without password hash' => ['users', 'password_hash'],
             'equipment without code' => ['equipment', 'code'],
-            'equipment without department' => ['equipment', 'department'],
+            'equipment without department code' => ['equipment', 'department_code'],
+            'equipment without type' => ['equipment', 'equipment_type'],
             'equipment without location' => ['equipment', 'location'],
             'fault report without equipment' => ['fault_reports', 'equipment_id'],
             'fault report without reporter' => ['fault_reports', 'reported_by_user_id'],
@@ -455,7 +456,8 @@ final class SchemaConstraintsTest extends TestCase
             'equipment' => [
                 'code' => 'TEST-EQ-001',
                 'name' => 'Fictional Infusion Pump',
-                'department' => 'Test Department',
+                'equipment_type' => 'infusion_pump',
+                'department_code' => 'ICU',
                 'location' => 'Test Room 1',
             ],
             'fault_reports' => [

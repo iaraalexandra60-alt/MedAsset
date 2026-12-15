@@ -71,14 +71,15 @@ final class TestData
     public function createEquipment(string $name = 'eq'): int
     {
         $statement = $this->pdo->prepare(
-            'INSERT INTO equipment (code, name, department, location)
-             VALUES (:code, :name, :department, :location)
+            'INSERT INTO equipment (code, name, equipment_type, department_code, location)
+             VALUES (:code, :name, :equipment_type, :department_code, :location)
              RETURNING id'
         );
         $statement->execute([
             'code' => $this->equipmentCode($name),
             'name' => 'Fictional Infusion Pump',
-            'department' => 'Test Department',
+            'equipment_type' => 'infusion_pump',
+            'department_code' => 'ICU', // Reference data from database/schema.sql (D022).
             'location' => 'Test Room 1',
         ]);
 

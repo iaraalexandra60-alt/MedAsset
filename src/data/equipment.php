@@ -64,9 +64,10 @@ function find_equipment_pending_status(PDO $pdo, int $equipmentId): ?bool
 function list_equipment_with_pending_status(PDO $pdo): array
 {
     return $pdo->query(
-        'SELECT e.id, e.code, e.name, e.department, e.location, '
+        'SELECT e.id, e.code, e.name, d.name AS department, e.location, '
         . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS has_pending_work_order
          FROM equipment e
+         JOIN departments d ON d.code = e.department_code
          ORDER BY e.code'
     )->fetchAll();
 }
@@ -79,9 +80,10 @@ function list_equipment_with_pending_status(PDO $pdo): array
 function find_equipment_with_pending_status(PDO $pdo, int $equipmentId): ?array
 {
     $statement = $pdo->prepare(
-        'SELECT e.id, e.code, e.name, e.department, e.location, '
+        'SELECT e.id, e.code, e.name, d.name AS department, e.location, '
         . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS has_pending_work_order
          FROM equipment e
+         JOIN departments d ON d.code = e.department_code
          WHERE e.id = :id'
     );
     $statement->execute(['id' => $equipmentId]);

@@ -24,13 +24,16 @@ const DEMO_USERS = [
     ['demo.technician2', 'Sofia Reis', ROLE_MAINTENANCE_TECHNICIAN],
 ];
 
+/**
+ * Code, name, type, department code and location (D022).
+ */
 const DEMO_EQUIPMENT = [
-    ['EQ-0001', 'Infusion Pump', 'Intensive Care Unit', 'ICU Room 3'],
-    ['EQ-0002', 'Patient Monitor', 'Intensive Care Unit', 'ICU Room 5'],
-    ['EQ-0003', 'Defibrillator', 'Emergency Department', 'Resuscitation Bay 1'],
-    ['EQ-0004', 'Ventilator', 'Intensive Care Unit', 'ICU Room 1'],
-    ['EQ-0005', 'Ultrasound Scanner', 'Radiology', 'Ultrasound Room 2'],
-    ['EQ-0006', 'ECG Machine', 'Cardiology', 'Exam Room 4'],
+    ['EQ-0001', 'Infusion Pump', 'infusion_pump', 'ICU', 'ICU Room 3'],
+    ['EQ-0002', 'Patient Monitor', 'patient_monitor', 'ICU', 'ICU Room 5'],
+    ['EQ-0003', 'Defibrillator', 'defibrillator', 'ED', 'Resuscitation Bay 1'],
+    ['EQ-0004', 'Ventilator', 'ventilator', 'ICU', 'ICU Room 1'],
+    ['EQ-0005', 'Ultrasound Scanner', 'ultrasound_scanner', 'RAD', 'Ultrasound Room 2'],
+    ['EQ-0006', 'ECG Machine', 'ecg_machine', 'CARD', 'Exam Room 4'],
 ];
 
 const DEMO_FAULT = ['EQ-0003', 'demo.nurse', 'Fictional demonstration fault: the device fails its self-test.'];
@@ -105,19 +108,37 @@ function create_demo_accounts_and_equipment(PDO $pdo): array
         $created[] = [$role, $username, $password];
     }
 
+    return ['created' => $created, 'kept' => $kept, 'new_equipment' => create_missing_demo_equipment($pdo)];
+}
+
+/**
+ * Creates the demonstration equipment items whose code does not exist yet
+ * and returns how many were created. Existing items (matched by code) are
+ * never changed, and no account, fault report or work order is created,
+ * so it can be run again safely on a database that already has data.
+ * The caller controls the transaction.
+ */
+function create_missing_demo_equipment(PDO $pdo): int
+{
     $insertEquipment = $pdo->prepare(
-        'INSERT INTO equipment (code, name, department, location)
-         VALUES (:code, :name, :department, :location)
+        'INSERT INTO equipment (code, name, equipment_type, department_code, location)
+         VALUES (:code, :name, :equipment_type, :department_code, :location)
          ON CONFLICT (code) DO NOTHING
          RETURNING code'
     );
     $newEquipment = 0;
-    foreach (DEMO_EQUIPMENT as [$code, $name, $department, $location]) {
-        $insertEquipment->execute(compact('code', 'name', 'department', 'location'));
+    foreach (DEMO_EQUIPMENT as [$code, $name, $equipmentType, $departmentCode, $location]) {
+        $insertEquipment->execute([
+            'code' => $code,
+            'name' => $name,
+            'equipment_type' => $equipmentType,
+            'department_code' => $departmentCode,
+            'location' => $location,
+        ]);
         $newEquipment += $insertEquipment->fetchColumn() !== false ? 1 : 0;
     }
 
-    return ['created' => $created, 'kept' => $kept, 'new_equipment' => $newEquipment];
+    return $newEquipment;
 }
 
 /**

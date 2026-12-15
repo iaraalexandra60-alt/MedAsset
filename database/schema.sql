@@ -1,7 +1,13 @@
--- MedAsset database schema.
+-- MedAsset database schema (current structure).
 --
--- Four tables: users, equipment, fault_reports and work_orders.
--- Decisions: DECISIONS.md D012. Workflow rules: SPEC.md section 5.
+-- Tables: schema_migrations, departments, users, equipment,
+-- fault_reports and work_orders.
+-- Decisions: DECISIONS.md D012 and D022. Workflow rules: SPEC.md section 5.
+--
+-- A database created from this file is already at the latest version.
+-- A database in the Assignment 2 structure is converted with
+-- database/setup/migrate_database.php (database/migrations/), which
+-- produces exactly this structure.
 --
 -- Equipment availability is not stored. An equipment item is
 -- "Unavailable" when one of its work orders has approved_at IS NULL
@@ -12,6 +18,36 @@
 -- (database/setup/apply_test_schema.php does this).
 --
 -- All timestamps are timestamptz and stored in UTC.
+
+-- Applied migrations. A new database records the migrations already
+-- included in this file.
+CREATE TABLE schema_migrations (
+    version    varchar(100) NOT NULL,
+    applied_at timestamptz  NOT NULL DEFAULT now(),
+
+    CONSTRAINT schema_migrations_pkey PRIMARY KEY (version)
+);
+
+INSERT INTO schema_migrations (version) VALUES ('001_departments_and_equipment_types');
+
+-- Departments: shared codes, also used by the integration with PharmaFlow
+-- (D021, D022). Reference data, not demonstration data.
+CREATE TABLE departments (
+    code varchar(10)  NOT NULL,
+    name varchar(100) NOT NULL,
+
+    CONSTRAINT departments_pkey PRIMARY KEY (code),
+    CONSTRAINT departments_name_key UNIQUE (name),
+    CONSTRAINT departments_code_format CHECK (code ~ '^[A-Z]{2,10}$'),
+    CONSTRAINT departments_name_not_blank CHECK (name ~ '[^[:space:]]')
+);
+
+INSERT INTO departments (code, name) VALUES
+    ('ICU', 'Intensive Care Unit'),
+    ('CARD', 'Cardiology'),
+    ('ED', 'Emergency Department'),
+    ('RAD', 'Radiology'),
+    ('ONC', 'Oncology');
 
 -- Users: demonstration accounts. Each user has exactly one role.
 CREATE TABLE users (
@@ -34,20 +70,34 @@ CREATE TABLE users (
 );
 
 -- Equipment: the inventory. No availability column (derived).
+-- The column order matches the result of migration 001.
 CREATE TABLE equipment (
-    id         bigint GENERATED ALWAYS AS IDENTITY,
-    code       varchar(30)  NOT NULL,
-    name       varchar(100) NOT NULL,
-    department varchar(100) NOT NULL,
-    location   varchar(100) NOT NULL,
+    id              bigint GENERATED ALWAYS AS IDENTITY,
+    code            varchar(30)  NOT NULL,
+    name            varchar(100) NOT NULL,
+    location        varchar(100) NOT NULL,
+    department_code varchar(10)  NOT NULL,
+    equipment_type  varchar(40)  NOT NULL,
 
     CONSTRAINT equipment_pkey PRIMARY KEY (id),
     CONSTRAINT equipment_code_key UNIQUE (code),
     CONSTRAINT equipment_code_not_blank CHECK (code ~ '[^[:space:]]'),
     CONSTRAINT equipment_name_not_blank CHECK (name ~ '[^[:space:]]'),
-    CONSTRAINT equipment_department_not_blank CHECK (department ~ '[^[:space:]]'),
-    CONSTRAINT equipment_location_not_blank CHECK (location ~ '[^[:space:]]')
+    CONSTRAINT equipment_location_not_blank CHECK (location ~ '[^[:space:]]'),
+    CONSTRAINT equipment_department_code_fkey FOREIGN KEY (department_code)
+        REFERENCES departments (code) ON DELETE RESTRICT,
+    CONSTRAINT equipment_equipment_type_check CHECK (equipment_type IN (
+        'infusion_pump',
+        'patient_monitor',
+        'defibrillator',
+        'ventilator',
+        'ultrasound_scanner',
+        'ecg_machine'
+    ))
 );
+
+-- Supports the equipment query by department and type (integration).
+CREATE INDEX equipment_department_type_idx ON equipment (department_code, equipment_type);
 
 -- Fault reports: one malfunction reported for one equipment item.
 CREATE TABLE fault_reports (

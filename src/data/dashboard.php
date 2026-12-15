@@ -73,9 +73,10 @@ function list_recent_fault_reports(PDO $pdo, int $limit): array
 {
     $statement = $pdo->prepare(
         'SELECT f.id AS fault_report_id, e.id AS equipment_id, e.code AS equipment_code,
-                e.name AS equipment_name, e.department
+                e.name AS equipment_name, d.name AS department
          FROM fault_reports f
          JOIN equipment e ON e.id = f.equipment_id
+         JOIN departments d ON d.code = e.department_code
          ORDER BY f.submitted_at DESC, f.id DESC
          LIMIT :limit'
     );

@@ -6,6 +6,8 @@
  * ensure_schema() never drops or recreates anything:
  * - no MedAsset tables: applies database/schema.sql in one transaction;
  * - all tables with the expected columns: changes nothing;
+ * - the Assignment 2 structure: throws without changes and points to
+ *   database/setup/migrate_database.php (D022);
  * - some tables, or different columns: throws without changes, so the
  *   difference can be reviewed before anything is altered.
  *
@@ -16,7 +18,21 @@
 
 declare(strict_types=1);
 
+/** Current structure (database/schema.sql). */
 const SCHEMA_EXPECTED_COLUMNS = [
+    'schema_migrations' => ['version', 'applied_at'],
+    'departments' => ['code', 'name'],
+    'users' => ['id', 'username', 'full_name', 'role', 'password_hash'],
+    'equipment' => ['id', 'code', 'name', 'location', 'department_code', 'equipment_type'],
+    'fault_reports' => ['id', 'equipment_id', 'reported_by_user_id', 'description', 'submitted_at'],
+    'work_orders' => [
+        'id', 'fault_report_id', 'state', 'assigned_technician_id', 'assigned_by_manager_id', 'assigned_at',
+        'started_at', 'corrective_actions', 'completed_at', 'approved_by_manager_id', 'approved_at',
+    ],
+];
+
+/** Assignment 2 structure (tests/Fixtures/assignment2_schema.sql), the input of migration 001. */
+const ASSIGNMENT2_EXPECTED_COLUMNS = [
     'users' => ['id', 'username', 'full_name', 'role', 'password_hash'],
     'equipment' => ['id', 'code', 'name', 'department', 'location'],
     'fault_reports' => ['id', 'equipment_id', 'reported_by_user_id', 'description', 'submitted_at'],
@@ -26,6 +42,14 @@ const SCHEMA_EXPECTED_COLUMNS = [
     ],
 ];
 
+/** Migrations included in database/schema.sql, in order (database/migrations/). */
+const SCHEMA_MIGRATIONS = ['001_departments_and_equipment_types'];
+
+const SCHEMA_STATE_EMPTY = 'empty';
+const SCHEMA_STATE_ASSIGNMENT2 = 'assignment2';
+const SCHEMA_STATE_CURRENT = 'current';
+const SCHEMA_STATE_UNKNOWN = 'unknown';
+
 /**
  * Lists the MedAsset tables that exist in the given schema.
  *
@@ -34,12 +58,12 @@ const SCHEMA_EXPECTED_COLUMNS = [
  *
  * @return list<string>
  */
-function find_existing_schema_tables(PDO $pdo, string $schema = 'public'): array
+function find_existing_schema_tables(PDO $pdo, string $schema = 'public', array $expected = SCHEMA_EXPECTED_COLUMNS): array
 {
     $quoted = \MedAsset\Data\quote_schema_name($schema);
     $existing = [];
     $check = $pdo->prepare('SELECT to_regclass(:name) IS NOT NULL');
-    foreach (array_keys(SCHEMA_EXPECTED_COLUMNS) as $table) {
+    foreach (array_keys($expected) as $table) {
         $check->execute(['name' => $quoted . '.' . $table]);
         if ($check->fetchColumn()) {
             $existing[] = $table;
@@ -50,10 +74,45 @@ function find_existing_schema_tables(PDO $pdo, string $schema = 'public'): array
 }
 
 /**
+ * Classifies the MedAsset tables of the schema without changing anything:
+ * empty, the Assignment 2 structure, the current structure (with every
+ * migration recorded), or unknown (partial or different).
+ */
+function schema_state(PDO $pdo, string $schema = 'public'): string
+{
+    $current = find_existing_schema_tables($pdo, $schema);
+    if ($current === []) {
+        return SCHEMA_STATE_EMPTY;
+    }
+
+    if ($current === array_keys(SCHEMA_EXPECTED_COLUMNS)) {
+        if (find_schema_differences($pdo, $schema) !== []) {
+            return SCHEMA_STATE_UNKNOWN;
+        }
+        $recorded = $pdo->query(
+            'SELECT version FROM ' . \MedAsset\Data\quote_schema_name($schema) . '.schema_migrations ORDER BY version'
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        return $recorded === SCHEMA_MIGRATIONS ? SCHEMA_STATE_CURRENT : SCHEMA_STATE_UNKNOWN;
+    }
+
+    $isAssignment2 = $current === array_keys(ASSIGNMENT2_EXPECTED_COLUMNS)
+        && find_schema_differences($pdo, $schema, ASSIGNMENT2_EXPECTED_COLUMNS) === [];
+
+    return $isAssignment2 ? SCHEMA_STATE_ASSIGNMENT2 : SCHEMA_STATE_UNKNOWN;
+}
+
+/**
  * @return string "applied" or "already_present"
  */
 function ensure_schema(PDO $pdo, string $schema = 'public'): string
 {
+    if (schema_state($pdo, $schema) === SCHEMA_STATE_ASSIGNMENT2) {
+        throw new RuntimeException(
+            'The database uses the Assignment 2 structure. Convert it with database/setup/migrate_database.php. No changes made.'
+        );
+    }
+
     $existing = find_existing_schema_tables($pdo, $schema);
 
     if ($existing === []) {
@@ -97,7 +156,7 @@ function ensure_schema(PDO $pdo, string $schema = 'public'): string
  *
  * @return list<string> Human-readable differences (empty when compatible).
  */
-function find_schema_differences(PDO $pdo, string $schema = 'public'): array
+function find_schema_differences(PDO $pdo, string $schema = 'public', array $expectedColumns = SCHEMA_EXPECTED_COLUMNS): array
 {
     \MedAsset\Data\validate_schema_name($schema);
     $columns = $pdo->prepare(
@@ -106,7 +165,7 @@ function find_schema_differences(PDO $pdo, string $schema = 'public'): array
     );
 
     $differences = [];
-    foreach (SCHEMA_EXPECTED_COLUMNS as $table => $expected) {
+    foreach ($expectedColumns as $table => $expected) {
         $columns->execute(['schema' => $schema, 'table' => $table]);
         $actual = $columns->fetchAll(PDO::FETCH_COLUMN);
         foreach (array_diff($expected, $actual) as $missing) {

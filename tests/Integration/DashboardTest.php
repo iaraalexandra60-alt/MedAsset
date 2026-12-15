@@ -101,7 +101,7 @@ final class DashboardTest extends TestCase
         $first = $dashboard['recent_reports'][0];
         $this->assertSame($this->data->equipmentCode('E5'), $first['equipment_code']);
         $this->assertSame('Fictional Infusion Pump', $first['equipment_name']);
-        $this->assertSame('Test Department', $first['department']);
+        $this->assertSame('Intensive Care Unit', $first['department'], 'The name comes from departments (D022).');
     }
 
     public function testAssignedAndCompletedOrdersAreNotCountedAsOngoing(): void

@@ -917,3 +917,60 @@ and is easy to explain and test.
 - The demonstration-activity reset (D020) now includes the new columns
   in its equipment fingerprint.
 
+## D023 — REST API infrastructure
+
+**Date:** 2026-12-15
+**Status:** Accepted (implemented on `assignment-3`; not deployed)
+
+### Context
+
+D021 agreed REST over HTTPS with JSON, `/api/v1` paths, the `X-API-Key`
+header and a common error format. The endpoint contracts are not agreed
+yet, but the infrastructure they share can be built and tested now.
+Whether the FEUP server rewrites URLs for `/medasset/api/v1` is not known.
+
+### Decision
+
+- `public/api.php` is a separate entry point. It never starts a session,
+  sets cookies or renders HTML. The API code is in `src/api/`, separate
+  from the web routes in `src/web/`; business rules stay in `src/`.
+- The path comes from PATH_INFO: `/medasset/api.php/v1/...` works without
+  any server configuration; `/medasset/api/v1/...` needs a rewrite rule
+  (`deploy/api.htaccess.example`), to be installed only after the server
+  checks.
+- Order of checks: HTTPS in production (403 `https_required`), at least
+  one usable key (503 `service_unavailable`), a valid `X-API-Key`
+  (401 `unauthorized`), a known path (404 `not_found`), an allowed method
+  (405 `method_not_allowed` with `Allow`). Authentication comes before
+  routing. Unexpected failures give 500 `internal_error` and one safe line
+  in the private log (D017).
+- Keys are read from `'api' => ['keys' => [client => key]]` in the private
+  configuration. Keys shorter than 32 characters or starting with
+  `replace-with` (the example placeholder) are ignored. The provided key
+  is compared with every configured key using `hash_equals()`. Keys are
+  never logged or returned. The key is accepted only in the header.
+- The automated tests use a fictional key passed to the test server
+  through `MEDASSET_TEST_API_KEY`, which is read only when the
+  environment is `test`.
+- `GET /api/v1/status` is a technical endpoint of MedAsset: it returns
+  `{"status": "ok", "api_version": "v1"}` and does not use the database.
+  It lets both teams check the key, HTTPS and the URL before the business
+  endpoints exist. It is not part of the agreed contracts.
+- The department equipment query (`department_equipment()`) is
+  implemented in `src/equipment.php` and returns a typed result, but no
+  endpoint exposes it until its JSON contract is agreed.
+
+### Rationale
+
+A separate entry point keeps the web security model (sessions, CSRF,
+HTML) and the API model (stateless keys, JSON) apart, so neither can
+weaken the other. PATH_INFO works on any Apache with mod_php, so the API
+does not depend on URL rewriting being allowed. Checking the key before
+routing avoids revealing which paths exist.
+
+### Consequences
+
+- Production keys are not generated or configured yet.
+- The server checks (rewrite rules, outgoing HTTPS) are prepared
+  (`deploy/feup_api_diagnostic.php`) but not executed.
+

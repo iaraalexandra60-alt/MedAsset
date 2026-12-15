@@ -1,9 +1,11 @@
 # MedAsset - API for the PharmaFlow Integration
 
-**Status:** the decisions in section 1 are agreed with PharmaFlow. The
-endpoint contracts in sections 3 and 4 are **drafts, not agreed yet**,
-and **no endpoint is implemented yet** (branch `assignment-3`). See
-SPEC.md section 11 and DECISIONS.md D021 and D022.
+**Status (branch `assignment-3`, not deployed):** the decisions in
+section 1 are agreed with PharmaFlow. The API infrastructure and the
+technical endpoint `GET /api/v1/status` are **implemented** (section 2).
+The business endpoint contracts in sections 4 and 5 are **drafts, not
+agreed yet**, and those endpoints are **not implemented**. See SPEC.md
+section 11 and DECISIONS.md D021, D022 and D023.
 
 ## 1. Agreed decisions
 
@@ -38,17 +40,50 @@ Planned base URLs (to be confirmed on the server):
 two developers; the real base URL of PharmaFlow will be kept in the
 private configuration of MedAsset.
 
-## 2. Planned endpoints
+## 2. Implemented infrastructure (D023)
+
+| Topic | Behaviour |
+|---|---|
+| Entry point | `public/api.php`, separate from the web interface. No session, no cookies, no HTML |
+| URLs | `.../medasset/api.php/v1/<resource>` (PATH_INFO, no server configuration needed). `.../medasset/api/v1/<resource>` once URL rewriting is installed on the server (`deploy/api.htaccess.example`, only after the server checks) |
+| Authentication | `X-API-Key` header only (not the query string or cookies), compared with `hash_equals()` against every configured key |
+| Keys | Private configuration: `'api' => ['keys' => ['pharmaflow' => '...']]`. Keys shorter than 32 characters or starting with `replace-with` are ignored. Production keys are not configured yet |
+| HTTPS | Required in production; local environments use HTTP on `127.0.0.1` |
+| Responses | `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` |
+| Order of checks | HTTPS (production), configured key, valid key, path, method, handler. Authentication comes before routing |
+
+Implemented error codes (agreed format):
+
+| HTTP | `code` | When |
+|---|---|---|
+| 401 | `unauthorized` | Missing or invalid `X-API-Key` |
+| 403 | `https_required` | HTTP request in production |
+| 404 | `not_found` | Unknown path |
+| 405 | `method_not_allowed` | Method not allowed for the path (with an `Allow` header) |
+| 500 | `internal_error` | Unexpected failure (details only in the private log, without request data) |
+| 503 | `service_unavailable` | No usable key configured |
+
+Implemented endpoint:
+
+| Method and path | Response | Notes |
+|---|---|---|
+| `GET /api/v1/status` | `200 {"status": "ok", "api_version": "v1"}` | Technical endpoint of MedAsset to check the key, HTTPS and the URL. No database access. Not part of the agreed contracts |
+
+## 3. Planned endpoints
 
 | Provider | Method and path | Purpose | Priority | Contract |
 |---|---|---|---|---|
-| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Draft (section 3) |
-| PharmaFlow | `GET /api/v1/equipment-demand` | Pending medication orders that need an infusion pump, per department | Must have | Draft (section 4) |
+| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Draft (section 4). Internal query implemented (`department_equipment()`); endpoint not exposed |
+| PharmaFlow | `GET /api/v1/equipment-demand` | Pending medication orders that need an infusion pump, per department | Must have | Draft (section 5) |
 | MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have, postponed | Not drafted |
 
-## 3. Draft: `GET /api/v1/equipment` (MedAsset)
+## 4. Draft: `GET /api/v1/equipment` (MedAsset)
 
-Not agreed. Proposal for discussion:
+Not agreed. The internal query already provides, for a department code
+and an optional type: each item's code, name, location, department
+(code and name), type and availability, the total, available and
+unavailable counts, and a distinction between an unknown department and
+a known department without matching equipment. Proposal for discussion:
 
 - Query parameters: `department` (department code) and `type`
   (equipment type, for example `infusion_pump`). Whether `department`
@@ -68,26 +103,30 @@ Not agreed. Proposal for discussion:
 }
 ```
 
-Proposed errors: `401` without a valid key, `400`/`422` for an unknown
-department or type, `405` for another method, `500` for an internal
-error. Every error uses the agreed error format.
+Proposed errors (not implemented): `400` for a missing or invalid
+parameter or an unknown type, `404` (or `400`) for an unknown department.
+A known department without matching equipment is a normal `200` with an
+empty list. Every error uses the agreed error format.
 
-## 4. Draft: `GET /api/v1/equipment-demand` (PharmaFlow)
+## 5. Draft: `GET /api/v1/equipment-demand` (PharmaFlow)
 
 Not agreed. MedAsset needs, for each department, the number of pending
 medication orders that need an infusion pump. Open points: the
 parameters (one department or all), the response format and what
 "pending" means in PharmaFlow.
 
-## 5. Questions to agree with PharmaFlow
+## 6. Questions to agree with PharmaFlow
 
 1. Exact request and response of `GET /api/v1/equipment` (parameters,
    fields, names of the availability fields, counts).
 2. Exact request and response of `GET /api/v1/equipment-demand`.
-3. List of error codes and their HTTP status codes; `401` or `403` for
-   an invalid key.
+3. List of error codes and their HTTP status codes. MedAsset currently
+   uses `401 unauthorized` for a missing or invalid key; status code of
+   an unknown department (`404` or `400`).
 4. Date format (proposal: ISO 8601 in UTC).
 5. How the keys are exchanged and changed, and test keys.
 6. Whether both servers support the planned URLs (URL rewriting).
 7. For the postponed `POST /api/v1/fault-reports`: fields and how the
    reporting nurse is identified in MedAsset.
+8. Whether PharmaFlow also wants a technical status endpoint like
+   `GET /api/v1/status` for connection checks.

@@ -260,6 +260,20 @@ Re-run on 2026-11-19 after the script started using the shared
 `database/setup/schema_setup.php` (which also compares the existing
 columns with the expected ones): `All schema tables already exist. No changes made.`
 
+### REST API locally (Assignment 3, D023)
+
+The API needs a key in the private configuration
+(`'api' => ['keys' => [...]]`, see `config/local.example.php`); without a
+usable key it answers `503 service_unavailable`. With the local server
+running (`php -S 127.0.0.1:8000 -t public`):
+
+```bash
+curl -s -H "X-API-Key: <your local key>" http://127.0.0.1:8000/api.php/v1/status
+```
+
+Expected: `{"status":"ok","api_version":"v1"}`. The automated tests use
+their own fictional key and need no configuration.
+
 ### Migration 001 (Assignment 3, D022)
 
 A database in the Assignment 2 structure is converted with:
@@ -507,6 +521,21 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ```
 
 ### Current results
+
+Assignment 3, API infrastructure and department equipment query
+(2026-12-15, Git Bash):
+
+| Run | Result |
+|---|---|
+| PHP 8.3.36 + PHPUnit 12.5.44 | `OK (410 tests, 2097 assertions)`, exit code 0 |
+| PHP 8.5.12 + PHPUnit 13.4.7 | `OK (410 tests, 2097 assertions)`, exit code 0 |
+| Query tests during development | One failure in a test expectation (items are ordered by code, so `TEST-icu-monitor-…` comes before `TEST-icu-pump-…`); expectation corrected |
+| Negative control | The key check in `src/api/router.php` disabled: 8 of 24 API HTTP tests failed; file restored (same SHA-256) |
+
+New tests: `ApiAuthTest` (13), `ApiHttpTest` (24), `DepartmentEquipmentQueryTest`
+(12). Compared with the Assignment 2 baseline (322 tests), only the data
+set "equipment without department" was replaced (see below). After the
+runs, `medasset_test` had no rows.
 
 Assignment 3, data model (2026-12-15, Git Bash, `medasset_test` migrated):
 
@@ -865,8 +894,9 @@ here until they are executed and verified.
 |---|---|
 | FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
 | Migration of `medasset_dev` and production (Assignment 3) | Not done. Dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
-| PharmaFlow integration: API entry point, `GET /api/v1/equipment`, PharmaFlow client and dashboard section | Not started; contracts to be agreed (API.md). |
-| Server checks for the integration | Not done: URL rewriting for `/medasset/api/v1` and outgoing HTTPS from the Apache PHP on gnomo. |
+| PharmaFlow integration | API infrastructure, `GET /api/v1/status` and the internal equipment query done (not deployed). Not started: `GET /api/v1/equipment` (waits for the contract), the PharmaFlow client and the dashboard section. |
+| Server checks for the integration | Prepared, not executed: DEPLOYMENT.md, "API server checks" (URL rewriting, PATH_INFO, outgoing HTTPS from the Apache PHP). |
+| Production API keys | Not generated or configured. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
 of open items.

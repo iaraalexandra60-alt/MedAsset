@@ -691,12 +691,14 @@ describes the agreed decisions and the contracts still to be agreed.
 
 ### 11.2. Features
 
-Status on the `assignment-3` branch: only the data prerequisites in
-section 11.3 are implemented. The features below are planned.
+Status on the `assignment-3` branch (not deployed): the data
+prerequisites (section 11.3), the API infrastructure with the technical
+endpoint `GET /api/v1/status`, and the internal department equipment
+query are implemented. No feature below is complete yet.
 
 | Priority | Feature | Status |
 |---|---|---|
-| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Planned |
+| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | In progress: query and API infrastructure done; endpoint waits for the agreed contract |
 | Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of pending medication orders that need an infusion pump. | Planned |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
 | Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |

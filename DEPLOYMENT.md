@@ -320,6 +320,74 @@ step only with the developer's authorization:
 
 None of these steps has been executed.
 
+## API server checks (D023, not executed)
+
+Goal: find out whether the agreed URL `/medasset/api/v1/...` can work on
+gnomo (URL rewriting in `.htaccess`), whether PATH_INFO works as the
+fallback (`/medasset/api.php/v1/...`), and whether the PHP used by Apache
+can call another application over HTTPS (needed by the PharmaFlow
+client). The command-line PHP and the Apache PHP are different programs
+with different settings: only part B shows the Apache PHP.
+
+### Part A - read-only commands over SSH
+
+Nothing is created or changed. Some files may not be readable; then the
+answer is "unknown".
+
+```
+php -v | head -1
+php -m | grep -iE '^(openssl|curl)$'
+php -r 'echo "allow_url_fopen=", ini_get("allow_url_fopen"), PHP_EOL;'
+ls /etc/apache2/mods-enabled/ | grep -E 'rewrite|userdir|php'
+grep -n -i 'AllowOverride' /etc/apache2/mods-enabled/userdir.conf
+curl -sS -o /dev/null -w '%{http_code}\n' --max-time 5 https://gnomo.fe.up.pt/
+```
+
+These describe the command-line PHP and the Apache configuration files.
+`AllowOverride` must include `FileInfo` (or `All`) for rewrite rules in
+`.htaccess`.
+
+### Part B - temporary diagnostic folder (needs authorization)
+
+It does not touch `~/public_html/medasset`. If `.htaccess` is not
+allowed, only the temporary folder answers 500.
+
+1. Create `~/public_html/medasset-apidiag-<random>/` (mode 755) and copy
+   `deploy/feup_api_diagnostic.php` into it as `index.php` (mode 644).
+2. Open `https://gnomo.fe.up.pt/~<user>/medasset-apidiag-<random>/index.php/v1/check`
+   (with the VPN). Expected: `PATH_INFO received: /v1/check`, and the
+   lines for `openssl`, `curl`, `allow_url_fopen`, `mod_rewrite` and the
+   outgoing HTTPS test.
+3. Create `.htaccess` in the same folder (mode 644):
+
+   ```
+   RewriteEngine On
+   RewriteBase /~<user>/medasset-apidiag-<random>/
+   RewriteRule ^api/v1/(.*)$ index.php/v1/$1 [L]
+   ```
+
+   Open `https://gnomo.fe.up.pt/~<user>/medasset-apidiag-<random>/api/v1/check`.
+   Expected: `PATH_INFO received: /v1/check` and
+   `Reached through URL rewriting: yes`. A 500 error means rewrite rules
+   are not allowed in `.htaccess`.
+4. Delete the folder: `rm -r ~/public_html/medasset-apidiag-<random>` and
+   confirm that the URL returns "Not Found".
+
+### Part C - after the checks (needs authorization)
+
+- If part B step 3 works: install `deploy/api.htaccess.example` as
+  `~/public_html/medasset/.htaccess` (with `<user>` replaced) together
+  with the API files. Otherwise, agree with PharmaFlow on the base URL
+  `.../medasset/api.php/v1`.
+- If the outgoing HTTPS test fails in the Apache PHP, the PharmaFlow
+  client cannot work as planned; record it and discuss it before
+  implementing the client.
+- API files to publish later: `public/api.php` (to
+  `~/public_html/medasset/api.php`) and the private files `src/api/*.php`
+  and the updated `src/bootstrap.php`, plus the private `api` section of
+  `config/local.production.php` with a production key (not generated
+  yet).
+
 ## Demonstration activity reset (D020)
 
 Empties the fault reports and work orders of the schema `medasset`, so

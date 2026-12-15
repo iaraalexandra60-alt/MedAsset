@@ -39,10 +39,13 @@ environment before selecting version-specific features.
 
 | Path | Responsibility |
 |---|---|
-| public/index.php | Application entry point and explicit route selection. |
+| public/index.php | Web interface entry point and explicit route selection. |
+| public/api.php | REST API entry point (D023): JSON only, no session. |
 | public/assets/ | CSS, images and any necessary JavaScript. |
 | src/ | Authentication, permissions, validation and business rules. |
 | src/web/ | Request handling: environment selection, sessions and CSRF, HTTP helpers and route handlers. |
+| src/api/ | REST API: JSON responses and errors, `X-API-Key` authentication and the API route allowlist (D023). |
+| deploy/ | Temporary server diagnostic pages and server-specific examples (not part of the application). |
 | src/data/ | Shared PDO connection and database queries. |
 | views/ | PHP templates that display data and forms (no SQL). |
 | config/ | Configuration examples (committed) and private local configuration and credentials (ignored by Git). |
@@ -444,24 +447,41 @@ checked yet.
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
 | Database schema | Current structure (D022) in `medasset_test`; Assignment 2 structure in `medasset_dev` and production | `medasset_test` was migrated on 2026-12-15. `medasset_dev` and production keep their data and must be migrated with `migrate_database.php` (dry run and backup first) before the new code runs there. |
-| URL `/medasset/api/v1` on gnomo | Not verified | Needs URL rewriting (`.htaccess` with `mod_rewrite`, or `AllowOverride`). Check on the server before implementing the API entry point (D021). |
-| Outgoing HTTPS requests from the Apache PHP on gnomo | Not verified | Needs the `openssl` extension and `allow_url_fopen` (or `curl`). The local PHP 8.3 build has neither `openssl` nor `curl`; local tests can use plain HTTP to `127.0.0.1`. |
+| URL `/medasset/api/v1` on gnomo | Not verified | Needs URL rewriting allowed in `.htaccess` (`AllowOverride` with `FileInfo`, `mod_rewrite`). Check prepared (DEPLOYMENT.md, "API server checks"); not executed. Until then, `api.php/v1/...` (PATH_INFO) is the fallback. |
+| Outgoing HTTPS requests from the Apache PHP on gnomo | Not verified | Needs the `openssl` extension and `allow_url_fopen` (or `curl`). Neither local PHP build (8.3.36, 8.5.12) has `openssl` or `curl`; local tests use plain HTTP to `127.0.0.1`. Check prepared (`deploy/feup_api_diagnostic.php`); not executed. |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
 | FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`. Correction (2026-11-21): "no tables" was wrong; the query used `information_schema`, which hides tables without privileges. The step 7 `--check` (with `to_regclass()`) found `public.users` owned by another account, and `public` contains many objects of other accounts; MedAsset therefore uses its own schema `medasset` (D019), and the account can create schemas. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Confirmed at runtime by the temporary diagnostic page (DEPLOYMENT.md step 4, 2026-11-21): Apache PHP 8.3.6 (`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as the developer's user; HTTPS; private folder, configuration and log usable; database connection OK from the web server. Deployed on 2026-11-21 (commit `ad7fa3f`, schema `medasset`); browser checks with the VPN passed. Limitation: `gnomo.fe.up.pt` has no public DNS record, so the application is reachable only with the FEUP VPN or on the FEUP network; no public address of this hosting was found (DEPLOYMENT.md, execution record). |
 
-## 11. Integration with PharmaFlow (planned)
+## 11. Integration with PharmaFlow
 
-Decisions: D021. Agreed points and draft contracts: API.md. Only the
-data model (departments, equipment types, D022) is implemented; the
-design below is the plan for the next steps and may change when the
-contracts are agreed.
+Decisions: D021, D022 and D023. Agreed points, implemented behaviour and
+draft contracts: API.md.
 
-- **Incoming API.** A separate entry point, `public/api.php`, for
-  `/api/v1/...` requests: no session, cookies, CSRF or HTML; JSON
-  responses with the agreed error format; an explicit allowlist of
-  method and path; the `X-API-Key` header compared with the key in the
-  private configuration (`hash_equals`), never logged. The business
-  rules stay in `src/` and are reused (availability, fault reporting).
+### 11.1. Implemented (branch `assignment-3`, not deployed)
+
+- **Data model:** departments and equipment types (D022).
+- **Department equipment query:** `department_equipment()` in
+  `src/equipment.php` returns, for a department code and an optional
+  type, each item with its availability and the counts, or the reason
+  for rejection (unknown department or type). Availability reuses
+  `PENDING_WORK_ORDER_EXISTS_SQL`. The result is a typed object,
+  independent of the JSON contract.
+- **API infrastructure (D023):** `public/api.php` and `src/api/`. No
+  session, cookies, CSRF or HTML. The path comes from PATH_INFO
+  (`api.php/v1/...`; `api/v1/...` with the server rewrite rule). Checks in
+  order: HTTPS in production, configured key, `X-API-Key` (`hash_equals`
+  against every key, never logged), path allowlist, method. JSON
+  responses with the agreed error format; unexpected failures give a
+  generic `internal_error` and a safe line in the private log (D017).
+- **Technical endpoint:** `GET /api/v1/status`.
+
+The web interface is unchanged: it keeps its own entry point, routes,
+sessions and CSRF checks.
+
+### 11.2. Planned
+
+- **`GET /api/v1/equipment`:** exposes the department equipment query
+  once its JSON contract is agreed.
 - **Outgoing client.** A small PHP function that calls PharmaFlow with
   a 3-second timeout, certificate verification and the `X-API-Key`
   header, and checks the status code, the JSON and its shape. PHP

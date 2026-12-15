@@ -24,6 +24,16 @@ return [
         'schema' => 'medasset',
     ],
 
+    // REST API (D021, D023): keys accepted in the X-API-Key header, by
+    // client. Generate a random key of at least 32 characters and share
+    // it with PharmaFlow outside Git. Values starting with "replace-with"
+    // or shorter than 32 characters are ignored (the API stays closed).
+    'api' => [
+        'keys' => [
+            'pharmaflow' => 'replace-with-a-random-key-of-at-least-32-characters',
+        ],
+    ],
+
     'app' => [
         // Optional: private log file for technical failures. Used only if
         // its folder exists and is writable by the web server's PHP.

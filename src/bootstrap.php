@@ -28,3 +28,7 @@ require_once __DIR__ . '/web/environment.php';
 require_once __DIR__ . '/web/session.php';
 require_once __DIR__ . '/web/http.php';
 require_once __DIR__ . '/web/handlers.php';
+
+require_once __DIR__ . '/api/http.php';
+require_once __DIR__ . '/api/auth.php';
+require_once __DIR__ . '/api/router.php';

@@ -30,6 +30,12 @@ final class HttpClient
         return $this->request('POST', $path, http_build_query($fields), $headers);
     }
 
+    /** A request without a body and with any method (for example DELETE or PUT). */
+    public function send(string $method, string $path, array $headers = []): HttpResponse
+    {
+        return $this->request($method, $path, null, $headers);
+    }
+
     public function cookie(string $name): ?string
     {
         return $this->cookies[$name] ?? null;

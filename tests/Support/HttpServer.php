@@ -29,14 +29,17 @@ final class HttpServer
      * @param string $documentRoot Web root: "public" (the project's public
      *                             folder) or an absolute path used to simulate
      *                             a server installation in a subfolder.
+     * @param array<string, string> $variables Extra environment variables for
+     *                             the server process (for example the
+     *                             fictional API key of the tests).
      */
-    public function __construct(string $environment = 'test', string $documentRoot = 'public')
+    public function __construct(string $environment = 'test', string $documentRoot = 'public', array $variables = [])
     {
         $port = self::findFreePort();
         $this->baseUrl = "http://127.0.0.1:{$port}";
         $this->logFile = tempnam(sys_get_temp_dir(), 'medasset-http-');
 
-        $environment = ['MEDASSET_ENV' => $environment] + getenv();
+        $environment = ['MEDASSET_ENV' => $environment] + $variables + getenv();
 
         $process = proc_open(
             [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $documentRoot],

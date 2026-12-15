@@ -298,17 +298,30 @@ Observed on `medasset_test` (2026-12-15, PHP 8.3.36, Git Bash):
 | Migration | `Structure before: assignment2.` / `Migration 001 applied: departments, department codes and equipment types.` / `Structure after: current.` (exit code 0) |
 | Second run | `Structure before: current.` / `Already in the current structure. No changes made.` (exit code 0) |
 
-`medasset_test` had no rows before and after. `medasset_dev` and the
-production database were not migrated: they keep the Assignment 2
-structure and their data (checked read-only on 2026-12-15: `medasset_dev`
-structure `assignment2`, 5 users, 6 equipment items, 6 fault reports,
-6 work orders).
+`medasset_test` had no rows before and after.
 
 `php database/setup/add_demo_equipment.php --environment=development`
 (or `production`, with `--dry-run` first) adds the missing
-demonstration equipment (EQ-0007 to EQ-0011) after the migration. It has
-been tested through its function only; it has not been run on any
-database.
+demonstration equipment (EQ-0007 to EQ-0011) after the migration.
+
+#### `medasset_dev` (2026-12-15)
+
+| Step | Observed result |
+|---|---|
+| Identity (read-only) | `config/local.php` targets `medasset_dev` / `medasset_app`; effective connection the same; PostgreSQL 18.7; structure `assignment2`; 5 users, 6 equipment items, 6 fault reports, 6 work orders |
+| Backup | `pg_dump` 18 (custom format, `--no-owner --no-privileges --schema=public`), kept outside Git in the private delivery folder with its SHA-256. A first restore test stopped on `CREATE SCHEMA public` (the target schema already existed) and changed nothing; after excluding that statement from the test restore only, the dump was restored into a temporary schema of `medasset_test`: the 4 tables identical row by row and the 4 identity sequences equal; temporary schema and SQL file removed |
+| `--dry-run` | `would apply successfully`, structure still `assignment2` |
+| Migration | `assignment2` -> `current` |
+| `add_demo_equipment.php --dry-run` | `5 equipment item(s) would be created` |
+| `add_demo_equipment.php` | `Equipment created: 5; equipment items in total: 11.`; second run: `Equipment created: 0` |
+| Second migration run | `Already in the current structure. No changes made.` |
+| Comparison with the state before | Users, fault reports and work orders identical (SHA-256 of all rows); the 6 original items keep ids, codes, names, locations, department names and availability; 5 departments; 6 infusion pumps (ICU 2, CARD 1, ED 1, ONC 2); no orphan rows |
+| Application (built-in server, development environment, GET requests only) | Sign-in of `demo.manager1` and `demo.nurse`; inventory with 11 items (8 Available, 3 Unavailable); EQ-0010 details in Oncology; dashboard 8 / 3; work orders and a work order page with the department; nurse report form for EQ-0007; nurse refused on the dashboard (403); API `503 service_unavailable` (no local key); no PHP errors in the server log |
+
+Full suite afterwards (PHP 8.3.36 + PHPUnit 12.5.44, test database):
+`OK (410 tests, 2097 assertions)`, exit code 0.
+
+The production database has not been migrated.
 
 ## Development database and demonstration accounts
 

@@ -722,6 +722,6 @@ Rules:
 - Existing databases are converted by a migration that keeps every
   record and identifier (DECISIONS.md D022).
 
-These changes are validated on the test database only. The development
-and production databases have not been migrated yet.
+The test and development databases use this structure (2026-12-15).
+The production database has not been migrated yet.
 

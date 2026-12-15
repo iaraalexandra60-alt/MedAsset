@@ -1,0 +1,14 @@
+# MedAsset REST API URL rewriting (D021, D023) - example.
+#
+# Maps /~<user>/medasset/api/v1/... to api.php/v1/... (PATH_INFO), so the
+# agreed URL https://gnomo.fe.up.pt/~<user>/medasset/api/v1/... works.
+#
+# Server-specific: copy to ~/public_html/medasset/.htaccess and replace
+# <user>. Use it ONLY after the API server checks in DEPLOYMENT.md show
+# that .htaccess files may use mod_rewrite: if they may not, Apache
+# answers 500 for the whole folder, including the web interface.
+# Without this file, the API still works at .../medasset/api.php/v1/...
+
+RewriteEngine On
+RewriteBase /~<user>/medasset/
+RewriteRule ^api/v1/(.*)$ api.php/v1/$1 [L,QSA]

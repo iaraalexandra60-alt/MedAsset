@@ -447,6 +447,32 @@ All commands run in the developer's SSH session on gnomo (with the VPN).
    Expected: no `medasset-apidiag-*` folder in `public_html`, no
    `.medasset-apidiag` in the home folder, and `page after removal: 404`.
 
+Results of part B, reported by the developer (2026-12-15). The SHA-256
+of the uploaded page matched the local file
+(`938006052e9535e333619eec0e65ca2abf2df5bfbe688dccf163b9f92edf1989`).
+
+| Check (PHP used by Apache) | Result |
+|---|---|
+| PHP version / Server API | 8.3.6 / `apache2handler` |
+| Extensions `openssl`, `curl`, `json` | yes, yes, yes (unlike the command-line PHP, the Apache PHP has `curl`) |
+| `allow_url_fopen` / `https` stream wrapper | yes / yes |
+| `mod_rewrite` loaded | yes |
+| Request without the token | HTTP 404 |
+| Token file requested through the web | HTTP 404 |
+| HTTPS / custom request header reached PHP | yes / yes |
+| `index.php/v1/check` (PATH_INFO) | `PATH_INFO received: /v1/check` |
+| `api/v1/check` with the `.htaccess` rewrite rule | `PATH_INFO received: /v1/check`, `Reached through URL rewriting: yes` |
+| Outgoing HTTPS to `https://gnomo.fe.up.pt/` | PHP streams: HTTP 200, certificate verified, 34 ms; cURL: HTTP 200, certificate verified |
+| Outgoing HTTPS to the planned PharmaFlow API base URL | PHP streams: HTTP 404, certificate verified, 30 ms; cURL: HTTP 404, certificate verified |
+| Cleanup | Both temporary folders removed; the page then answered 404 |
+
+The 404 from PharmaFlow confirms HTTPS connectivity only; it says
+nothing about PharmaFlow's business endpoints. The published application
+and the production database were not changed.
+
+Conclusion (D024): the agreed base URL `.../medasset/api/v1` can be used
+with `deploy/api.htaccess.example`; the PharmaFlow client uses PHP streams.
+
 ### Part C - after the checks (needs authorization)
 
 - If part B step 3 works: install `deploy/api.htaccess.example` as

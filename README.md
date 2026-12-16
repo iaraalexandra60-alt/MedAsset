@@ -779,6 +779,19 @@ deployment (DEPLOYMENT.md, execution record). This corrects the earlier
 reading of "MedAsset tables 0 of 4" as an empty database:
 `information_schema` hides tables without privileges. See D019.
 
+### API server checks (developer, 2026-12-15)
+
+Run on gnomo by the developer, following DEPLOYMENT.md "API server
+checks" (part A read-only over SSH, part B with a temporary,
+token-protected page that was then deleted). Results are in
+DEPLOYMENT.md. Summary: the Apache PHP 8.3.6 has `openssl`, `curl`,
+`allow_url_fopen` and `mod_rewrite`; PATH_INFO, custom headers and a
+`.htaccess` rewrite to `api/v1/...` work; outgoing HTTPS works (200 to
+gnomo, 404 from the not-yet-published PharmaFlow base URL). Decision
+D024: keep the agreed base URL with the rewrite rule and use PHP streams
+for the PharmaFlow client. The agent's checks of the diagnostic page
+were local only (PHP built-in server, without HTTPS or Apache).
+
 ### Production deployment (2026-11-21)
 
 Deployed commit: `ad7fa3f`. URL: `https://gnomo.fe.up.pt/~<user>/medasset/`
@@ -908,7 +921,7 @@ here until they are executed and verified.
 | FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
 | Migration of `medasset_dev` and production (Assignment 3) | Not done. Dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
 | PharmaFlow integration | API infrastructure, `GET /api/v1/status` and the internal equipment query done (not deployed). Not started: `GET /api/v1/equipment` (waits for the contract), the PharmaFlow client and the dashboard section. |
-| Server checks for the integration | Prepared, not executed: DEPLOYMENT.md, "API server checks" (URL rewriting, PATH_INFO, outgoing HTTPS from the Apache PHP). |
+| Server checks for the integration | Done on 2026-12-15 by the developer (DEPLOYMENT.md, "API server checks"); see D024. |
 | Production API keys | Not generated or configured. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list

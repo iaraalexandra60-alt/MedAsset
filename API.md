@@ -29,7 +29,9 @@ section 11 and DECISIONS.md D021, D022 and D023.
 | RAD | Radiology |
 | ONC | Oncology |
 
-Planned base URLs (to be confirmed on the server):
+Base URLs. MedAsset's URL was confirmed on the server on 2026-12-15
+(URL rewriting works, D024); the API is not published there yet.
+PharmaFlow's base URL answers over HTTPS (404 for now).
 
 | Application | Base URL |
 |---|---|

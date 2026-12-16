@@ -974,3 +974,40 @@ routing avoids revealing which paths exist.
 - The server checks (rewrite rules, outgoing HTTPS) are prepared
   (`deploy/feup_api_diagnostic.php`) but not executed.
 
+## D024 — API base URL and HTTP client after the server checks
+
+**Date:** 2026-12-16
+**Status:** Accepted
+
+### Context
+
+The server checks on gnomo (DEPLOYMENT.md, "API server checks", parts A
+and B, run by the developer on 2026-12-15) showed that the PHP used by
+Apache (8.3.6, `apache2handler`) receives PATH_INFO, that `.htaccess`
+rewrite rules work (`AllowOverride All`, `mod_rewrite`), that custom
+request headers reach PHP, and that both PHP streams and cURL can make
+outgoing HTTPS requests with certificate verification. The command-line
+PHP has no `curl` extension.
+
+### Decision
+
+- Keep the agreed base URL `https://gnomo.fe.up.pt/~<user>/medasset/api/v1`,
+  using the rewrite rule in `deploy/api.htaccess.example` (installed as
+  `~/public_html/medasset/.htaccess` when the API is published).
+  `.../medasset/api.php/v1` remains a fallback that needs no rewriting.
+- The PharmaFlow client uses PHP streams (`openssl` and
+  `allow_url_fopen`), not cURL.
+
+### Rationale
+
+The checks removed the main hosting risk for the agreed URL. PHP streams
+are available in both the Apache and the command-line PHP, need no
+extra extension and are already used by the test client, so the same
+code can be tested locally and run on the server.
+
+### Consequences
+
+- Publishing the API needs `public/api.php`, the private API files, the
+  `.htaccess` file and a production key; none of this is done yet.
+- The PharmaFlow business endpoints have not been checked; only HTTPS
+  connectivity to their base URL is confirmed.

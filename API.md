@@ -3,9 +3,10 @@
 **Status (branch `assignment-3`, not deployed):** the decisions in
 section 1 are agreed with PharmaFlow. The API infrastructure and the
 technical endpoint `GET /api/v1/status` are **implemented** (section 2).
-The business endpoint contracts in sections 4 and 5 are **drafts, not
-agreed yet**, and those endpoints are **not implemented**. See SPEC.md
-section 11 and DECISIONS.md D021, D022 and D023.
+`GET /api/v1/equipment` is **implemented with a PROVISIONAL contract**
+(section 4): it is MedAsset's proposal and **has not been agreed with
+PharmaFlow**; it may change. The PharmaFlow contract (section 5) is a
+draft. See SPEC.md section 11 and DECISIONS.md D021 to D025.
 
 ## 1. Agreed decisions
 
@@ -60,55 +61,120 @@ Implemented error codes (agreed format):
 |---|---|---|
 | 401 | `unauthorized` | Missing or invalid `X-API-Key` |
 | 403 | `https_required` | HTTP request in production |
+| 400 | `invalid_parameter` | `GET /api/v1/equipment`: missing, unknown, repeated or malformed query parameter (provisional) |
+| 400 | `unknown_equipment_type` | `GET /api/v1/equipment`: well-formed type that does not exist (provisional) |
 | 404 | `not_found` | Unknown path |
+| 404 | `unknown_department` | `GET /api/v1/equipment`: well-formed department code that does not exist (provisional) |
 | 405 | `method_not_allowed` | Method not allowed for the path (with an `Allow` header) |
 | 500 | `internal_error` | Unexpected failure (details only in the private log, without request data) |
 | 503 | `service_unavailable` | No usable key configured |
 
-Implemented endpoint:
+Implemented endpoints:
 
 | Method and path | Response | Notes |
 |---|---|---|
 | `GET /api/v1/status` | `200 {"status": "ok", "api_version": "v1"}` | Technical endpoint of MedAsset to check the key, HTTPS and the URL. No database access. Not part of the agreed contracts |
+| `GET /api/v1/equipment` | See section 4 | **Provisional contract**, not agreed |
 
 ## 3. Planned endpoints
 
 | Provider | Method and path | Purpose | Priority | Contract |
 |---|---|---|---|---|
-| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Draft (section 4). Internal query implemented (`department_equipment()`); endpoint not exposed |
+| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Implemented locally with a provisional contract (section 4); not agreed, not deployed |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Pending medication orders that need an infusion pump, per department | Must have | Draft (section 5) |
 | MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have, postponed | Not drafted |
 
-## 4. Draft: `GET /api/v1/equipment` (MedAsset)
+## 4. PROVISIONAL contract: `GET /api/v1/equipment` (MedAsset)
 
-Not agreed. The internal query already provides, for a department code
-and an optional type: each item's code, name, location, department
-(code and name), type and availability, the total, available and
-unavailable counts, and a distinction between an unknown department and
-a known department without matching equipment. Proposal for discussion:
+> **Provisional - not agreed with PharmaFlow.** Implemented on the
+> `assignment-3` branch so it can be tested and discussed; not deployed.
+> Field names, status codes and parameters may change once agreed. The
+> format lives only in `src/api/equipment.php`
+> (`read_equipment_query()` and `equipment_response_body()`); the
+> business rules stay in `department_equipment()` (`src/equipment.php`).
 
-- Query parameters: `department` (department code) and `type`
-  (equipment type, for example `infusion_pump`). Whether `department`
-  is required is still open.
-- `available` is `true` when the item has no pending work order
-  (SPEC.md section 5.7), the same rule as the MedAsset screens.
+**Request**
+
+```
+GET {base URL}/equipment?department=<code>[&type=<type>]
+X-API-Key: <key>
+```
+
+| Parameter | Required | Rule |
+|---|---|---|
+| `department` | yes | Department code: 2 to 10 capital letters (`ICU`, `CARD`, `ED`, `RAD`, `ONC`) |
+| `type` | no | Equipment type identifier (lowercase letters and `_`), for example `infusion_pump`. Without it, every item of the department is returned |
+
+Any other parameter, an empty value or a repeated parameter
+(`department[]=...`) is rejected with `invalid_parameter`.
+
+**Successful response (200)**
+
+- `department`: code and name.
+- `type`: the requested type, or `null` without a type filter.
+- `counts`: `total`, `available`, `unavailable` (integers).
+- `equipment`: list ordered by code; each item has `code`, `name`,
+  `type`, `department` (code), `location` and `available` (boolean).
+- `available` is `true` when the item has no pending work order (SPEC.md
+  section 5.7): open, assigned, in progress, or completed and awaiting
+  approval all count as not available. It is the same rule as the
+  MedAsset screens.
+- A known department with no matching equipment is a normal `200` with
+  zero counts and an empty list.
+
+Example (development data, 2026-12-16), `GET .../equipment?department=ICU&type=infusion_pump`:
 
 ```json
 {
   "department": {"code": "ICU", "name": "Intensive Care Unit"},
   "type": "infusion_pump",
+  "counts": {"total": 2, "available": 2, "unavailable": 0},
   "equipment": [
-    {"code": "EQ-0001", "name": "Infusion Pump", "type": "infusion_pump",
-     "department": "ICU", "location": "ICU Room 3", "available": true}
-  ],
-  "available_count": 1
+    {"code": "EQ-0001", "name": "Infusion Pump", "type": "infusion_pump", "department": "ICU", "location": "ICU Room 3", "available": true},
+    {"code": "EQ-0007", "name": "Infusion Pump", "type": "infusion_pump", "department": "ICU", "location": "ICU Room 2", "available": true}
+  ]
 }
 ```
 
-Proposed errors (not implemented): `400` for a missing or invalid
-parameter or an unknown type, `404` (or `400`) for an unknown department.
-A known department without matching equipment is a normal `200` with an
-empty list. Every error uses the agreed error format.
+Example without a type, `GET .../equipment?department=ED`:
+
+```json
+{
+  "department": {"code": "ED", "name": "Emergency Department"},
+  "type": null,
+  "counts": {"total": 2, "available": 1, "unavailable": 1},
+  "equipment": [
+    {"code": "EQ-0003", "name": "Defibrillator", "type": "defibrillator", "department": "ED", "location": "Resuscitation Bay 1", "available": false},
+    {"code": "EQ-0009", "name": "Infusion Pump", "type": "infusion_pump", "department": "ED", "location": "Resuscitation Bay 2", "available": true}
+  ]
+}
+```
+
+Known department without infusion pumps, `GET .../equipment?department=RAD&type=infusion_pump`:
+
+```json
+{
+  "department": {"code": "RAD", "name": "Radiology"},
+  "type": "infusion_pump",
+  "counts": {"total": 0, "available": 0, "unavailable": 0},
+  "equipment": []
+}
+```
+
+**Errors** (agreed error format)
+
+| Case | HTTP | Body |
+|---|---|---|
+| Missing or invalid key | 401 | `{"error": {"code": "unauthorized", "message": "A valid X-API-Key header is required."}}` |
+| Missing, unknown or malformed parameter | 400 | `{"error": {"code": "invalid_parameter", "message": "A query parameter is missing, unknown or invalid."}}` |
+| Unknown type (`type=scanner`) | 400 | `{"error": {"code": "unknown_equipment_type", "message": "The equipment type does not exist."}}` |
+| Unknown department (`department=NEU`) | 404 | `{"error": {"code": "unknown_department", "message": "The department does not exist."}}` |
+| Method other than GET | 405 | `method_not_allowed`, with `Allow: GET` |
+
+Points to confirm with PharmaFlow: the field names (`available` or a
+status text), whether the department must be required, whether an
+unknown department should be `404` or `400`, and whether PharmaFlow needs
+the counts, the list or both.
 
 ## 5. Draft: `GET /api/v1/equipment-demand` (PharmaFlow)
 
@@ -119,8 +185,8 @@ parameters (one department or all), the response format and what
 
 ## 6. Questions to agree with PharmaFlow
 
-1. Exact request and response of `GET /api/v1/equipment` (parameters,
-   fields, names of the availability fields, counts).
+1. Confirm or change the provisional contract of `GET /api/v1/equipment`
+   (section 4).
 2. Exact request and response of `GET /api/v1/equipment-demand`.
 3. List of error codes and their HTTP status codes. MedAsset currently
    uses `401 unauthorized` for a missing or invalid key; status code of

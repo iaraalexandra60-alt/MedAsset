@@ -474,14 +474,18 @@ draft contracts: API.md.
   responses with the agreed error format; unexpected failures give a
   generic `internal_error` and a safe line in the private log (D017).
 - **Technical endpoint:** `GET /api/v1/status`.
+- **`GET /api/v1/equipment` (provisional contract, D025):** in
+  `src/api/equipment.php`; the query parameters and the JSON body are two
+  small functions on top of `department_equipment()`, so the format can
+  change after the agreement without touching the business rules.
 
 The web interface is unchanged: it keeps its own entry point, routes,
 sessions and CSRF checks.
 
 ### 11.2. Planned
 
-- **`GET /api/v1/equipment`:** exposes the department equipment query
-  once its JSON contract is agreed.
+- **`GET /api/v1/equipment`:** confirm or adapt the provisional contract
+  with PharmaFlow, then deploy it.
 - **Outgoing client.** A small PHP function that calls PharmaFlow with
   a 3-second timeout, certificate verification and the `X-API-Key`
   header, and checks the status code, the JSON and its shape. PHP

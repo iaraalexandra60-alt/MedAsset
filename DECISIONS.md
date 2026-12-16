@@ -1011,3 +1011,43 @@ code can be tested locally and run on the server.
   `.htaccess` file and a production key; none of this is done yet.
 - The PharmaFlow business endpoints have not been checked; only HTTPS
   connectivity to their base URL is confirmed.
+
+## D025 — Provisional contract for GET /api/v1/equipment
+
+**Date:** 2026-12-16
+**Status:** Accepted as provisional (not agreed with PharmaFlow)
+
+### Context
+
+PharmaFlow needs the infusion pumps of a department and their
+availability (Must have 1). The JSON contract has not been agreed yet,
+and the PharmaFlow repository is not available, but the endpoint can be
+built and tested with the existing query (`department_equipment()`).
+
+### Decision
+
+- `GET /api/v1/equipment?department=<code>[&type=<type>]`, behind the
+  existing API checks (key, HTTPS in production, allowlist).
+- The response has `department` (code, name), `type` (or `null`),
+  `counts` (total, available, unavailable) and `equipment` (code, name,
+  type, department code, location, `available` as a boolean), ordered by
+  code. `available` uses the existing pending work order rule.
+- Errors: `invalid_parameter` (400) for missing, unknown, repeated or
+  malformed parameters; `unknown_equipment_type` (400); `unknown_department`
+  (404); a known department without matching items is `200` with an empty
+  list.
+- The format is isolated in `src/api/equipment.php`
+  (`read_equipment_query()`, `equipment_response_body()`); the business
+  rules are not changed.
+
+### Rationale
+
+Implementing the proposal lets both teams test against real responses,
+while the isolation keeps a later change of the contract small and
+limited to one file and its tests. Rejecting unknown parameters makes
+typing errors in the client visible instead of silently ignored.
+
+### Consequences
+
+- API.md marks the contract as provisional, with examples.
+- The endpoint is not deployed and no production key exists yet.

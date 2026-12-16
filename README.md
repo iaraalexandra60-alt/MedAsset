@@ -535,6 +535,22 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, `GET /api/v1/equipment` with a provisional contract
+(2026-12-16, Git Bash):
+
+| Run | Result |
+|---|---|
+| PHP 8.3.36 + PHPUnit 12.5.44 | `OK (447 tests, 2407 assertions)`, exit code 0 |
+| PHP 8.5.12 + PHPUnit 13.4.7 | `OK (447 tests, 2407 assertions)`, exit code 0 |
+| Negative control | `available` forced to `true` in `equipment_response_body()`: 3 of 19 endpoint HTTP tests failed; file restored (same SHA-256) |
+
+New tests: `ApiEquipmentFormatTest` (18, parameters and JSON shape, no
+server) and `ApiEquipmentHttpTest` (19, over HTTP: filters, unknown
+department and type, invalid parameters, empty departments, counts,
+completed work orders awaiting approval, approved work orders, missing
+or invalid key, method, JSON structure). After the runs, `medasset_test`
+had no rows.
+
 Assignment 3, API infrastructure and department equipment query
 (2026-12-15, Git Bash):
 
@@ -920,7 +936,7 @@ here until they are executed and verified.
 |---|---|
 | FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
 | Migration of `medasset_dev` and production (Assignment 3) | Not done. Dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
-| PharmaFlow integration | API infrastructure, `GET /api/v1/status` and the internal equipment query done (not deployed). Not started: `GET /api/v1/equipment` (waits for the contract), the PharmaFlow client and the dashboard section. |
+| PharmaFlow integration | API infrastructure, `GET /api/v1/status` and `GET /api/v1/equipment` (provisional contract, API.md section 4) done locally, not deployed. Not started: the PharmaFlow client and the dashboard section. |
 | Server checks for the integration | Done on 2026-12-15 by the developer (DEPLOYMENT.md, "API server checks"); see D024. |
 | Production API keys | Not generated or configured. |
 

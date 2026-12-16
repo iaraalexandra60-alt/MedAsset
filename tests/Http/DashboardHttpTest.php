@@ -73,6 +73,23 @@ final class DashboardHttpTest extends HttpTestCase
         $this->assertStringContainsString('No fault reports have been submitted.', $body);
     }
 
+    public function testWithoutPharmaFlowConfigurationTheDemandSectionSaysSo(): void
+    {
+        // This server has no PharmaFlow settings (D026): no request is made.
+        $this->data->createUser(ROLE_CLINICAL_ENGINEERING_MANAGER, 'manager', self::PASSWORD);
+        $this->data->createEquipment('pump', 'ICU', 'infusion_pump');
+
+        $body = $this->signedInClient('manager')->get('index.php?page=dashboard')->body;
+
+        $this->assertStringContainsString('Medication-related equipment demand', $body);
+        $this->assertStringContainsString('data-demand-failure="not_configured"', $body);
+        $this->assertStringContainsString('The connection to PharmaFlow is not configured.', $body);
+        $this->assertStringNotContainsString('data-demand-source="local-test-server"', $body);
+        $this->assertMatchesRegularExpression('#<tr data-department="ICU">.*?data-operational-pumps="1"#s', $body);
+        $this->assertFigure($body, 'available_equipment', '1');
+        $this->assertStringNotContainsString('integration failure', static::$server->log(), 'A missing configuration is not logged.');
+    }
+
     public static function otherRoles(): array
     {
         return [

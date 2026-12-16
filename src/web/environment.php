@@ -18,8 +18,12 @@ namespace MedAsset\Web;
 use PDO;
 use RuntimeException;
 
+use MedAsset\Integration\PharmaFlowFailure;
+use MedAsset\Integration\PharmaFlowSettings;
+
 use function MedAsset\Data\connect_database;
 use function MedAsset\Data\load_database_config;
+use function MedAsset\Integration\pharmaflow_settings;
 
 /**
  * Allowed environments. "database" is the required database name; null
@@ -112,6 +116,18 @@ function open_environment_database(string $projectRoot): PDO
     assert_environment_config($environment, $config, $db);
 
     return connect_database($db);
+}
+
+/**
+ * PharmaFlow client settings of the current environment (D026), from the
+ * 'pharmaflow' section of its private configuration. NotConfigured when
+ * the section is missing or invalid.
+ */
+function load_pharmaflow_settings(string $projectRoot): PharmaFlowSettings|PharmaFlowFailure
+{
+    $environment = current_environment($projectRoot);
+
+    return pharmaflow_settings(load_environment_config($projectRoot, $environment), $environment);
 }
 
 /**

@@ -26,4 +26,14 @@ return [
             'local' => 'replace-with-a-random-key-of-at-least-32-characters',
         ],
     ],
+
+    // Optional: PharmaFlow API client (D026), for the "Medication-related
+    // equipment demand" section of the dashboard. Without a valid key the
+    // section shows that the connection is not configured. Plain HTTP is
+    // accepted only for a local test server (127.0.0.1 or localhost), and
+    // the dashboard then marks the numbers as not real PharmaFlow data.
+    'pharmaflow' => [
+        'base_url' => 'https://gnomo.fe.up.pt/~pharmaflow-user/pharmaflow/public/api/v1',
+        'api_key' => 'replace-with-the-key-given-by-pharmaflow',
+    ],
 ];

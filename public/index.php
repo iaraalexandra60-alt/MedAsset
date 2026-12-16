@@ -41,6 +41,7 @@ require_once $projectRoot . '/src/bootstrap.php';
 use function MedAsset\log_technical_failure;
 use function MedAsset\Web\apply_runtime_settings;
 use function MedAsset\Web\handle_request;
+use function MedAsset\Web\load_pharmaflow_settings;
 use function MedAsset\Web\open_environment_database;
 use function MedAsset\Web\render;
 
@@ -52,7 +53,9 @@ try {
         return $pdo ??= open_environment_database($projectRoot);
     };
 
-    handle_request($openDatabase);
+    $loadPharmaFlowSettings = fn () => load_pharmaflow_settings($projectRoot);
+
+    handle_request($openDatabase, $loadPharmaFlowSettings);
 } catch (Throwable $exception) {
     // Unexpected technical failure: a safe line in the private server log
     // (no message, no request data), and a generic page for the user.

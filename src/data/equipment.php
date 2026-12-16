@@ -136,6 +136,37 @@ function list_department_equipment_with_pending_status(PDO $pdo, string $departm
 }
 
 /**
+ * Every department with its number of equipment items of one type and
+ * how many of them are available (no pending work order, same rule as
+ * the inventory), in one query ordered by department name. Departments
+ * without items of the type are included with zero counts.
+ *
+ * @return list<array{code: string, name: string, total: int, available: int}>
+ */
+function count_department_equipment_by_type(PDO $pdo, string $equipmentType): array
+{
+    $statement = $pdo->prepare(
+        'SELECT d.code, d.name, count(e.id) AS total,
+                count(e.id) FILTER (WHERE NOT ' . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ') AS available
+         FROM departments d
+         LEFT JOIN equipment e ON e.department_code = d.code AND e.equipment_type = :equipment_type
+         GROUP BY d.code, d.name
+         ORDER BY d.name'
+    );
+    $statement->execute(['equipment_type' => $equipmentType]);
+
+    return array_map(
+        fn (array $row): array => [
+            'code' => $row['code'],
+            'name' => $row['name'],
+            'total' => (int) $row['total'],
+            'available' => (int) $row['available'],
+        ],
+        $statement->fetchAll()
+    );
+}
+
+/**
  * The maintenance history of an equipment item (SPEC.md section 7.2):
  * each fault report with its work order and the users responsible for
  * each step, newest first, in one query.

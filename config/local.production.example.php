@@ -34,6 +34,17 @@ return [
         ],
     ],
 
+    // PharmaFlow API client (D026): used by the manager dashboard to read
+    // the open medication orders that need an infusion pump. HTTPS only.
+    // The key is the one PharmaFlow gives to MedAsset (different from the
+    // keys above). Without a valid key (at least 32 characters, not
+    // "replace-with...") the dashboard shows that the connection is not
+    // configured and makes no request.
+    'pharmaflow' => [
+        'base_url' => 'https://gnomo.fe.up.pt/~pharmaflow-user/pharmaflow/public/api/v1',
+        'api_key' => 'replace-with-the-key-given-by-pharmaflow',
+    ],
+
     'app' => [
         // Optional: private log file for technical failures. Used only if
         // its folder exists and is writable by the web server's PHP.

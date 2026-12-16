@@ -16,6 +16,8 @@ use PDO;
 
 use MedAsset\Availability;
 use MedAsset\FaultReportError;
+use MedAsset\Integration\PharmaFlowFailure;
+use MedAsset\Integration\PharmaFlowSettings;
 use MedAsset\WorkOrderActionResult;
 use MedAsset\WorkOrderError;
 
@@ -26,10 +28,12 @@ use function MedAsset\authenticate_user;
 use function MedAsset\can_view_work_order;
 use function MedAsset\complete_work_order;
 use function MedAsset\Data\find_user_by_id;
+use function MedAsset\Integration\fetch_equipment_demand;
 use function MedAsset\equipment_details;
 use function MedAsset\fault_report_confirmation;
 use function MedAsset\list_inventory;
 use function MedAsset\manager_dashboard;
+use function MedAsset\medication_equipment_demand;
 use function MedAsset\offered_work_order_actions;
 use function MedAsset\role_can;
 use function MedAsset\role_label;
@@ -38,6 +42,7 @@ use function MedAsset\submit_fault_report;
 use function MedAsset\visible_work_orders;
 use function MedAsset\work_order_details;
 
+use const MedAsset\EQUIPMENT_TYPE_INFUSION_PUMP;
 use const MedAsset\PERMISSION_REPORT_FAULT;
 use const MedAsset\PERMISSION_VIEW_DASHBOARD;
 use const MedAsset\PERMISSION_VIEW_EQUIPMENT_DETAILS;
@@ -62,6 +67,9 @@ const ROUTES = [
     'dashboard' => ['GET' => 'show_dashboard'],
 ];
 
+/** Handlers that also receive the PharmaFlow settings loader (D026). */
+const HANDLERS_USING_PHARMAFLOW = ['show_dashboard'];
+
 const MAX_USERNAME_LENGTH = 50;
 const MAX_PASSWORD_LENGTH = 200;
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid username or password.';
@@ -69,9 +77,15 @@ const EXPIRED_FORM_MESSAGE = 'Your session has expired. Please try again.';
 
 /**
  * Dispatches the current request. $openDatabase opens the connection
- * lazily, only for handlers that need it.
+ * lazily, only for handlers that need it. $loadPharmaFlowSettings reads
+ * the PharmaFlow client settings, also lazily; it is passed only to the
+ * handlers in HANDLERS_USING_PHARMAFLOW (other handlers have optional
+ * parameters of their own).
+ *
+ * @param callable(): PDO $openDatabase
+ * @param callable(): (PharmaFlowSettings|PharmaFlowFailure) $loadPharmaFlowSettings
  */
-function handle_request(callable $openDatabase): void
+function handle_request(callable $openDatabase, callable $loadPharmaFlowSettings): void
 {
     send_security_headers();
     start_secure_session();
@@ -90,7 +104,10 @@ function handle_request(callable $openDatabase): void
         return;
     }
 
-    (__NAMESPACE__ . '\\' . $handler)($openDatabase);
+    $arguments = in_array($handler, HANDLERS_USING_PHARMAFLOW, true)
+        ? [$openDatabase, $loadPharmaFlowSettings]
+        : [$openDatabase];
+    (__NAMESPACE__ . '\\' . $handler)(...$arguments);
 }
 
 function show_sign_in(callable $openDatabase, string $username = '', ?string $error = null, int $status = 200): void
@@ -545,7 +562,11 @@ function render_work_order_page(
 
 // ---- Dashboard (SPEC.md section 7.5) ---------------------------------------
 
-function show_dashboard(callable $openDatabase): void
+/**
+ * Manager dashboard. PharmaFlow is called only after the permission
+ * check, and a PharmaFlow failure only affects the demand section.
+ */
+function show_dashboard(callable $openDatabase, callable $loadPharmaFlowSettings): void
 {
     $pdo = $openDatabase();
     $user = require_user_with_permission($pdo, PERMISSION_VIEW_DASHBOARD);
@@ -553,9 +574,18 @@ function show_dashboard(callable $openDatabase): void
         return;
     }
 
+    $dashboard = manager_dashboard($pdo);
+    $settings = $loadPharmaFlowSettings();
+    $demand = medication_equipment_demand(
+        $pdo,
+        fn (array $departmentCodes): array|PharmaFlowFailure => fetch_equipment_demand($settings, EQUIPMENT_TYPE_INFUSION_PUMP, $departmentCodes)
+    );
+
     render('dashboard', [
         'title' => 'Dashboard',
         'currentUser' => $user,
-        'dashboard' => manager_dashboard($pdo),
+        'dashboard' => $dashboard,
+        'demand' => $demand,
+        'demandFromLocalTestServer' => $settings instanceof PharmaFlowSettings && $settings->isLocalTestServer,
     ]);
 }

@@ -14,6 +14,9 @@ require_once __DIR__ . '/data/fault_reports.php';
 require_once __DIR__ . '/data/work_orders.php';
 require_once __DIR__ . '/data/dashboard.php';
 
+require_once __DIR__ . '/integration/pharmaflow.php';
+require_once __DIR__ . '/integration/equipment_demand.php';
+
 require_once __DIR__ . '/logging.php';
 require_once __DIR__ . '/roles.php';
 require_once __DIR__ . '/validation.php';
@@ -21,6 +24,7 @@ require_once __DIR__ . '/equipment.php';
 require_once __DIR__ . '/fault_reports.php';
 require_once __DIR__ . '/work_orders.php';
 require_once __DIR__ . '/dashboard.php';
+require_once __DIR__ . '/equipment_demand.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/permissions.php';
 

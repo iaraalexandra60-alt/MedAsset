@@ -4,7 +4,11 @@
  * manager_dashboard(); this view only displays them.
  *
  * @var array{counts: array<string, int>, indicators: array<string, string>, recent_reports: list<array<string, mixed>>} $dashboard
+ * @var array<string, mixed> $demand Prepared by medication_equipment_demand().
+ * @var bool $demandFromLocalTestServer True when the PharmaFlow address is a local test server.
  */
+
+use MedAsset\DemandState;
 
 use function MedAsset\Web\e;
 use function MedAsset\Web\page_url;
@@ -89,4 +93,86 @@ $indicators = $dashboard['indicators'];
             </tbody>
         </table>
     <?php endif; ?>
+</section>
+
+<section aria-labelledby="demand-heading" class="dashboard-section" data-section="medication-demand">
+    <h2 id="demand-heading">Medication-related equipment demand</h2>
+    <p class="muted">
+        Operational infusion pumps come from MedAsset: pumps without a pending work order.
+        Open medication orders come from <strong>PharmaFlow</strong>: orders that need an infusion pump
+        and are Submitted, In preparation or Partially sent. PharmaFlow is asked each time this page loads.
+    </p>
+    <?php if ($demandFromLocalTestServer): ?>
+        <p class="message message--warning" data-demand-source="local-test-server">
+            PharmaFlow address: a local test server. These numbers are not real PharmaFlow data.
+        </p>
+    <?php endif; ?>
+
+    <?php if ($demand['failure'] !== null): ?>
+        <p class="message message--error" data-demand-failure="<?= e($demand['failure']->value) ?>">
+            Open medication orders are not available. <?= e($demand['failure']->message()) ?>
+            The rest of the dashboard is not affected.
+        </p>
+    <?php endif; ?>
+
+    <?php if ($demand['warnings'] !== []): ?>
+        <div class="message message--warning" role="status" data-demand-warning>
+            <p><strong>No operational infusion pump</strong> in a department with open medication orders that need one:</p>
+            <ul>
+                <?php foreach ($demand['warnings'] as $warning): ?>
+                    <li><?= e($warning['department_name']) ?>: <?= e($warning['open_orders']) ?> open <?= $warning['open_orders'] === 1 ? 'order' : 'orders' ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
+    <table class="inventory">
+        <caption class="visually-hidden">Operational infusion pumps and open medication orders by department</caption>
+        <thead>
+        <tr>
+            <th scope="col">Department</th>
+            <th scope="col">Operational infusion pumps <span class="muted">(MedAsset)</span></th>
+            <th scope="col">Open medication orders needing a pump <span class="muted">(PharmaFlow)</span></th>
+            <th scope="col">Status</th>
+        </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($demand['rows'] as $row): ?>
+            <tr data-department="<?= e($row['department_code']) ?>">
+                <td data-label="Department"><?= e($row['department_name']) ?></td>
+                <td data-label="Operational infusion pumps" data-operational-pumps="<?= e($row['operational_pumps']) ?>">
+                    <?= e($row['operational_pumps']) ?> <span class="muted">of <?= e($row['total_pumps']) ?></span>
+                </td>
+                <td data-label="Open medication orders" data-open-orders="<?= e($row['demand']->value) ?>">
+                    <?php if ($row['demand'] === DemandState::Reported): ?>
+                        <?= e($row['open_orders']) ?>
+                    <?php elseif ($row['demand'] === DemandState::NotReported): ?>
+                        <span class="muted">Not reported by PharmaFlow</span>
+                    <?php else: ?>
+                        <span class="muted">Not available</span>
+                    <?php endif; ?>
+                </td>
+                <td data-label="Status">
+                    <?php if ($row['no_operational_pump']): ?>
+                        <span class="status status--unavailable">No operational pump</span>
+                    <?php else: ?>
+                        <span class="muted">—</span>
+                    <?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+
+    <?php if ($demand['unmatched_departments'] !== []): ?>
+        <p class="muted" data-unmatched-departments>
+            PharmaFlow also sent department codes that MedAsset does not know: <?= e(implode(', ', $demand['unmatched_departments'])) ?>.
+            They are not shown in the table.
+        </p>
+    <?php endif; ?>
+
+    <p class="muted">
+        The number of open orders is not the number of pumps needed at the same time.
+        MedAsset does not reserve pumps or set priorities.
+    </p>
 </section>

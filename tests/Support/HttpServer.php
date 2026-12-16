@@ -32,8 +32,10 @@ final class HttpServer
      * @param array<string, string> $variables Extra environment variables for
      *                             the server process (for example the
      *                             fictional API key of the tests).
+     * @param string|null $router Optional router script of the built-in
+     *                             server (used by the simulated PharmaFlow).
      */
-    public function __construct(string $environment = 'test', string $documentRoot = 'public', array $variables = [])
+    public function __construct(string $environment = 'test', string $documentRoot = 'public', array $variables = [], ?string $router = null)
     {
         $port = self::findFreePort();
         $this->baseUrl = "http://127.0.0.1:{$port}";
@@ -42,7 +44,7 @@ final class HttpServer
         $environment = ['MEDASSET_ENV' => $environment] + $variables + getenv();
 
         $process = proc_open(
-            [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $documentRoot],
+            [PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $documentRoot, ...($router === null ? [] : [$router])],
             [0 => ['pipe', 'r'], 1 => ['file', $this->logFile, 'a'], 2 => ['file', $this->logFile, 'a']],
             $pipes,
             dirname(__DIR__, 2),

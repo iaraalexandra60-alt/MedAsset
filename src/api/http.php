@@ -13,8 +13,8 @@ declare(strict_types=1);
 namespace MedAsset\Api;
 
 /**
- * API errors: stable code, HTTP status and fixed message. Errors of the
- * equipment endpoint are added with it, once its contract is agreed.
+ * API errors: stable code, HTTP status and fixed message. The codes of
+ * the equipment endpoint belong to its provisional contract (API.md).
  */
 enum ApiError: string
 {
@@ -22,6 +22,9 @@ enum ApiError: string
     case HttpsRequired = 'https_required';
     case NotFound = 'not_found';
     case MethodNotAllowed = 'method_not_allowed';
+    case InvalidParameter = 'invalid_parameter';
+    case UnknownDepartment = 'unknown_department';
+    case UnknownEquipmentType = 'unknown_equipment_type';
     case ServiceUnavailable = 'service_unavailable';
     case InternalError = 'internal_error';
 
@@ -30,7 +33,8 @@ enum ApiError: string
         return match ($this) {
             self::Unauthorized => 401,
             self::HttpsRequired => 403,
-            self::NotFound => 404,
+            self::NotFound, self::UnknownDepartment => 404,
+            self::InvalidParameter, self::UnknownEquipmentType => 400,
             self::MethodNotAllowed => 405,
             self::ServiceUnavailable => 503,
             self::InternalError => 500,
@@ -44,6 +48,9 @@ enum ApiError: string
             self::HttpsRequired => 'HTTPS is required.',
             self::NotFound => 'The requested resource does not exist.',
             self::MethodNotAllowed => 'This HTTP method is not allowed for this resource.',
+            self::InvalidParameter => 'A query parameter is missing, unknown or invalid.',
+            self::UnknownDepartment => 'The department does not exist.',
+            self::UnknownEquipmentType => 'The equipment type does not exist.',
             self::ServiceUnavailable => 'The API is not available.',
             self::InternalError => 'The request could not be completed.',
         };

@@ -27,12 +27,12 @@ use function MedAsset\Web\load_environment_config;
 const API_VERSION = 'v1';
 
 /**
- * Allowlist of paths (after the API prefix) and methods. Only the
- * technical status endpoint exists until the endpoint contracts are
- * agreed with PharmaFlow (API.md).
+ * Allowlist of paths (after the API prefix) and methods. The equipment
+ * endpoint uses a provisional contract (API.md, D025).
  */
 const API_ROUTES = [
     'v1/status' => ['GET' => 'show_status'],
+    'v1/equipment' => ['GET' => 'show_equipment'],
 ];
 
 /**

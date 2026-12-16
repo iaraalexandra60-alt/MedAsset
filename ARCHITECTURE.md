@@ -45,6 +45,7 @@ environment before selecting version-specific features.
 | src/ | Authentication, permissions, validation and business rules. |
 | src/web/ | Request handling: environment selection, sessions and CSRF, HTTP helpers and route handlers. |
 | src/api/ | REST API: JSON responses and errors, `X-API-Key` authentication and the API route allowlist (D023). |
+| src/integration/ | Outgoing calls to PharmaFlow (D026): the HTTP client with PHP streams and one file per contract, which alone reads the PharmaFlow JSON. |
 | deploy/ | Temporary server diagnostic pages and server-specific examples (not part of the application). |
 | src/data/ | Shared PDO connection and database queries. |
 | views/ | PHP templates that display data and forms (no SQL). |
@@ -454,8 +455,8 @@ checked yet.
 
 ## 11. Integration with PharmaFlow
 
-Decisions: D021, D022 and D023. Agreed points, implemented behaviour and
-draft contracts: API.md.
+Decisions: D021 to D026. Agreed points, implemented behaviour and
+provisional contracts: API.md.
 
 ### 11.1. Implemented (branch `assignment-3`, not deployed)
 
@@ -479,21 +480,59 @@ draft contracts: API.md.
   small functions on top of `department_equipment()`, so the format can
   change after the agreement without touching the business rules.
 
-The web interface is unchanged: it keeps its own entry point, routes,
-sessions and CSRF checks.
+- **PharmaFlow client (D026):** `src/integration/pharmaflow.php` is the
+  generic transport: settings from the private configuration
+  (`'pharmaflow' => ['base_url', 'api_key']`), one GET with PHP streams,
+  HTTPS with certificate verification, the key in `X-API-Key`, a
+  3-second limit for the whole request, no redirects, and checks of the
+  status (200 only), content type, size (64 KiB) and JSON object. Every
+  failure is a `PharmaFlowFailure` value with a safe message; failures
+  are logged privately without URL, key or response (D017).
+  `src/integration/equipment_demand.php` holds the provisional
+  `GET /api/v1/equipment-demand` contract: it builds the query and turns
+  the JSON into a map "department code => open orders".
+- **Medication-related equipment demand (D026):**
+  `medication_equipment_demand()` in `src/equipment_demand.php` combines
+  `count_department_equipment_by_type()` (one aggregate query, same
+  availability rule) with that map, and returns rows with a demand state
+  (`Reported`, `NotReported`, `Unavailable`) and the warnings. It
+  receives the PharmaFlow call as a function, so it is tested without a
+  network. `show_dashboard()` calls it after the permission check;
+  `views/dashboard.php` only displays the result.
+- **Wiring:** `public/index.php` passes a lazy settings loader
+  (`load_pharmaflow_settings()`) to `handle_request()`, which gives it
+  only to the handlers listed in `HANDLERS_USING_PHARMAFLOW` (the
+  dashboard). Other pages never read the PharmaFlow settings.
+
+The rest of the web interface is unchanged: it keeps its own entry
+point, routes, sessions and CSRF checks.
+
+Layers of the demand feature:
+
+```
+views/dashboard.php            display only (no SQL, no JSON)
+src/web/handlers.php           permission check, then the two calls below
+src/equipment_demand.php       business rule: combine, states, warnings
+  |- src/data/equipment.php    SQL: pumps per department (MedAsset)
+  '- src/integration/          PharmaFlow: contract + HTTP transport
+```
+
+Tests of the client and the dashboard use a simulated PharmaFlow
+(`tests/Support/FakePharmaFlow.php`, a PHP built-in server with
+`tests/Support/fake_pharmaflow.php`), reached through the test-only
+variables `MEDASSET_TEST_PHARMAFLOW_URL` and `MEDASSET_TEST_PHARMAFLOW_KEY`,
+which are read only when the environment is `test`.
 
 ### 11.2. Planned
 
 - **`GET /api/v1/equipment`:** confirm or adapt the provisional contract
   with PharmaFlow, then deploy it.
-- **Outgoing client.** A small PHP function that calls PharmaFlow with
-  a 3-second timeout, certificate verification and the `X-API-Key`
-  header, and checks the status code, the JSON and its shape. PHP
-  streams are enough; no new dependency.
-- **Manager dashboard.** A section with the demand for infusion pumps
-  per department. If PharmaFlow fails, the section shows that the
-  information is not available, the failure is logged privately (D017)
-  and the rest of the dashboard still works.
-- **Configuration.** The incoming key, the PharmaFlow base URL and the
-  outgoing key live in the private configuration of each environment.
+- **`GET /api/v1/equipment-demand`:** confirm or adapt the provisional
+  contract with PharmaFlow (only `src/integration/equipment_demand.php`
+  and its tests should change), then test against the real PharmaFlow
+  API on the server, including HTTPS certificate verification, which
+  cannot be tested locally (the local PHP builds have no `openssl`).
+- **Configuration.** Production keys (incoming and outgoing) and the
+  real PharmaFlow base URL in the private production configuration,
+  only when authorised.
 

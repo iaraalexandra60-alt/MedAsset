@@ -524,6 +524,11 @@ a percentage.
 When an indicator has no eligible records, display "—".
 When a count has no matching records, display 0.
 
+#### Medication-related equipment demand (Assignment 3)
+
+The last section of the dashboard combines MedAsset and PharmaFlow
+data; see section 11.4.
+
 ## 8. Authentication and access control
 
 ### 8.1. Sign-in and sign-out
@@ -693,13 +698,17 @@ describes the agreed decisions and the contracts still to be agreed.
 
 Status on the `assignment-3` branch (not deployed): the data
 prerequisites (section 11.3), the API infrastructure with the technical
-endpoint `GET /api/v1/status`, and `GET /api/v1/equipment` with a
-provisional contract are implemented. No feature below is complete yet.
+endpoint `GET /api/v1/status`, `GET /api/v1/equipment` with a
+provisional contract, and the dashboard section "Medication-related
+equipment demand" (section 11.4) with a client for a provisional
+PharmaFlow contract are implemented. No feature below is complete yet:
+the contracts are not agreed and no real call between the two
+applications has been made.
 
 | Priority | Feature | Status |
 |---|---|---|
 | Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | In progress: endpoint implemented locally with a provisional contract (API.md section 4); not agreed with PharmaFlow, not deployed |
-| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of pending medication orders that need an infusion pump. | Planned |
+| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | In progress: client and dashboard section implemented locally (section 11.4) with a provisional contract (API.md section 5); tested only with a simulated PharmaFlow; real integration test pending |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
 | Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |
 
@@ -725,3 +734,50 @@ Rules:
 The test and development databases use this structure (2026-12-15).
 The production database has not been migrated yet.
 
+### 11.4. Medication-related equipment demand (implemented, provisional contract)
+
+A section of the manager dashboard (section 7.5), titled
+"Medication-related equipment demand". Only Clinical Engineering
+Managers see it (same permission as the dashboard); PharmaFlow is called
+only after that check.
+
+For every MedAsset department, ordered by name, it shows:
+- the department name;
+- operational infusion pumps, from MedAsset: infusion pumps without a
+  pending work order (section 5.7), shown as "N of total";
+- open medication orders that need an infusion pump, from PharmaFlow:
+  orders in the Submitted, In preparation or Partially sent state;
+- a status: "No operational pump" when the department has at least one
+  open order and no operational infusion pump.
+
+Departments with such a warning are also listed in a warning message
+above the table. The section says which figures come from MedAsset and
+which from PharmaFlow.
+
+The open-orders figure has three distinct cases:
+
+| Case | Display |
+|---|---|
+| PharmaFlow sent a number for the department | The number, including `0` |
+| PharmaFlow answered without the department | "Not reported by PharmaFlow" (not zero, no warning) |
+| PharmaFlow data could not be obtained | "Not available" in every row, and a message with the reason |
+
+Department codes sent by PharmaFlow that MedAsset does not know are
+listed below the table and are not added to it.
+
+When PharmaFlow is not configured, unreachable, too slow (more than 3
+seconds), rejects the key, answers with an error or sends an invalid
+response, the section shows an information message and the MedAsset
+pump counts; the rest of the dashboard is unchanged.
+
+Limitations:
+- The number of open orders is not the number of pumps needed at the
+  same time; the section says so.
+- No priorities, reservations or allocation of pumps; no change to user
+  roles.
+- Both figures are read when the page loads; they can change right
+  after (no live update, no history).
+- MedAsset cannot check how PharmaFlow counts orders; it relies on the
+  agreed meaning of "open".
+- When the configured PharmaFlow address is a local test server, the
+  section says that the numbers are not real PharmaFlow data.

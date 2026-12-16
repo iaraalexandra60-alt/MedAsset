@@ -1051,3 +1051,74 @@ typing errors in the client visible instead of silently ignored.
 
 - API.md marks the contract as provisional, with examples.
 - The endpoint is not deployed and no production key exists yet.
+
+## D026 — PharmaFlow client and medication-related equipment demand
+
+**Date:** 2026-12-16
+**Status:** Accepted; the `GET /api/v1/equipment-demand` contract is
+provisional (not agreed with PharmaFlow)
+
+### Context
+
+Must have 2 (SPEC.md section 11.2): managers see, per department, the
+open medication orders that need an infusion pump, next to the
+operational pumps. PharmaFlow has not confirmed its contract yet. The
+open states were agreed: Submitted, In preparation and Partially sent.
+The server checks showed that PHP streams can make HTTPS requests with
+certificate verification on gnomo (D024). The local PHP builds have no
+`openssl` extension, so HTTPS cannot be exercised locally.
+
+### Decision
+
+- **Contract (provisional):** one request for every department,
+  `GET {base}/equipment-demand?type=infusion_pump&departments=CARD,ED,ICU,ONC,RAD`.
+  The response has `type` and a `departments` list of
+  `{department, open_orders}`. A known department without open orders
+  is `0`; an unknown department is left out, and MedAsset shows it as
+  "Not reported by PharmaFlow", never as zero. One invalid entry makes
+  the whole response invalid. Extra fields are ignored.
+- **Separation:** `src/integration/pharmaflow.php` (transport, generic),
+  `src/integration/equipment_demand.php` (the only code that reads the
+  JSON of this contract), `src/equipment_demand.php` (business rule,
+  receives the PharmaFlow call as a function).
+- **Client:** PHP streams; HTTPS with `verify_peer` and
+  `verify_peer_name`; plain HTTP only for `127.0.0.1` or `localhost`
+  outside production; key only in `X-API-Key` and only from the private
+  configuration; 3 seconds for the whole request; redirects not
+  followed; status 200, JSON content type, at most 64 KiB, a JSON object.
+- **Failures:** six reasons (`not_configured`, `unreachable`, `timeout`,
+  `unauthorized`, `error_status`, `invalid_response`), each with a safe
+  message. They are logged in one fixed line without URL, key or
+  response, except `not_configured`, which is a setup state.
+- **Dashboard:** the section is added last; it always shows the MedAsset
+  pump counts; a PharmaFlow failure affects only the open-orders column.
+  A warning is shown only for a reported number above zero with no
+  operational pump. No priorities, reservations or role changes.
+- **Simulated PharmaFlow for tests only:** `tests/Support/fake_pharmaflow.php`,
+  reached through test-only variables read only in the `test`
+  environment. When the configured address is a local test server, the
+  dashboard says that the numbers are not real PharmaFlow data.
+- **Wiring:** only handlers listed in `HANDLERS_USING_PHARMAFLOW`
+  receive the settings loader (passing it to every handler broke
+  handlers with optional parameters).
+
+### Rationale
+
+One request keeps the page within one 3-second limit and makes one log
+line per failure. Keeping "not reported" apart from zero avoids showing
+a false "no demand". Rejecting a partly invalid answer avoids showing
+numbers that cannot be trusted. Isolating the JSON in one file keeps a
+change of contract small. Not following redirects and validating the key
+format keep the key from leaving the agreed address or splitting the
+request header.
+
+### Consequences
+
+- Tested only with simulated responses; real integration tests with
+  PharmaFlow, including HTTPS certificate verification, are pending.
+- Each dashboard load makes one request to PharmaFlow (no cache); a slow
+  PharmaFlow can delay the page by up to about 3 seconds.
+- On Windows, PHP can set the stream "timed_out" flag on a read that
+  returned data; the client treats only an empty read as a timeout.
+- The production configuration needs the PharmaFlow base URL and key;
+  not done yet.

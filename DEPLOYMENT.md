@@ -317,6 +317,16 @@ step only with the developer's authorization:
 4. The reset script on the server (`database/setup/demo_activity.php`)
    must be replaced by the new version together with the migration:
    the old version reads the removed `equipment.department` column.
+5. PharmaFlow client (D026): copy `src/integration/` and the changed
+   files together with the rest of the code (`src/bootstrap.php` loads
+   it). Add the `'pharmaflow'` section (HTTPS base URL and the key given
+   by PharmaFlow) to `config/local.production.php`, following
+   `config/local.production.example.php`. Without it, the dashboard
+   shows "not configured" and the rest works. Do not copy `tests/`: the
+   simulated PharmaFlow is for local tests only.
+6. After publishing, check with PharmaFlow: one dashboard load as a
+   manager, then the private log must have no `MedAsset integration
+   failure` line (or a line whose reason explains the problem).
 
 None of these steps has been executed.
 

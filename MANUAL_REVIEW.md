@@ -10,7 +10,8 @@ browser on `medasset_dev`; the agent did not perform manual checks.
 
 ## Status (2026-11-21)
 
-32 checks: 32 Done (all reported by the developer).
+32 checks: 32 Done (all reported by the developer). Added on
+2026-12-16 for Assignment 3: D2–D4, Pending.
 
 - Done: G1–G4, S1–S3, N1, E1–E4, R1–R5, W1–W7, D1, A1–A6, M1.
 - G1, G2, G4, N1, E3, E4, R2 and W4 were Partial earlier on 2026-11-21 and
@@ -103,6 +104,18 @@ repository.
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
 | D1 | Open the dashboard | Counts, indicators in hours and minutes or "—", completeness as a percentage, five most recent reports | `DashboardTest`, `DashboardHttpTest` | 2026-11-19: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA 0 h 03 min, downtime 0 h 06 min, 100%, reports #2, #1. 2026-11-21, after approving #3: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA 4 min, downtime 7 min, 100%; the averages were not compared with the stored timestamps in this session. | Done (developer, reported) |
+
+### Medication-related equipment demand (Assignment 3, pending)
+
+Added on 2026-12-16 (D026). Not checked yet. Use the simulated PharmaFlow
+described in README.md ("PharmaFlow client and dashboard demand section
+locally"); its numbers are not real PharmaFlow data.
+
+| ID | Action | Expected result | Automated evidence | Observed | Status |
+|---|---|---|---|---|---|
+| D2 | Manager, no `'pharmaflow'` section in `config/local.php` | Last section says "The connection to PharmaFlow is not configured."; pump counts shown; other sections unchanged | `DashboardHttpTest` | — | Pending |
+| D3 | Manager, simulated answer ICU 3, RAD 2, CARD 0 | Table of five departments with "N of total" pumps, 3 / 2 / 0, "Not reported by PharmaFlow" for ED and ONC, "No operational pump" and a warning for Radiology, source notes and the "local test server" notice; readable on a phone-sized screen | `DashboardDemandHttpTest` | — | Pending |
+| D4 | Manager, simulated 503, slow answer, invalid JSON, stopped server, wrong key | An information message with the reason; "Not available" in every row; the rest of the dashboard works; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
 
 ### Access refusals (type the address directly)
 

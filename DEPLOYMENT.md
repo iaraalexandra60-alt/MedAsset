@@ -300,37 +300,286 @@ the page opens. On 2026-11-19 `gnomo.fe.up.pt` did not resolve without
 the VPN, so the application may be reachable only from the FEUP network
 or VPN; this affects how the professors can open it.
 
-## Assignment 3 changes (not deployed)
+## Assignment 3 publication (prepared, not executed)
 
-The `assignment-3` branch changes the database structure (D022). The
-deployed application (Assignment 2) must not receive the new code
-before the production database is migrated, because the new queries
-read `departments` and `equipment.department_code`. Planned order, each
-step only with the developer's authorization:
+Prepared on 2026-12-17. **Nothing in this section has been executed.**
+Each phase needs the developer's authorization; stop at the first
+result that differs from the expected one. Commands run in the
+developer's SSH session on gnomo (VPN connected) unless marked "local".
 
-1. Back up the production data.
-2. `php database/setup/migrate_database.php --environment=production --dry-run`,
-   then the same command without `--dry-run`.
-3. Copy the changed files (including `database/migrations/`), then
-   `php database/setup/add_demo_equipment.php --environment=production`
-   (with `--dry-run` first).
-4. The reset script on the server (`database/setup/demo_activity.php`)
-   must be replaced by the new version together with the migration:
-   the old version reads the removed `equipment.department` column.
-5. PharmaFlow client (D026, D027): copy `src/integration/` and the changed
-   files together with the rest of the code (`src/bootstrap.php` loads
-   it). Add the `'pharmaflow'` section (HTTPS base URL and the key given
-   by PharmaFlow) to `config/local.production.php`, following
-   `config/local.production.example.php`. Without it, the dashboard
-   shows "not configured" and the rest works. Do not copy `tests/`: the
-   simulated PharmaFlow is for local tests only.
-6. After publishing, check with PharmaFlow (first real call of the
-   agreed `GET /api/v1/equipment-demand`): one dashboard load as a
-   manager; the open and urgent orders must match PharmaFlow's own
-   numbers, and the private log must have no `MedAsset integration
-   failure` line (or a line whose reason explains the problem).
+Why the order matters: the Assignment 3 code reads `departments` and
+`equipment.department_code`, and the migration removes
+`equipment.department`, which the deployed Assignment 2 code reads. Old
+code and new database (or the reverse) do not work together, so the
+application is hidden during phases 3 to 5.
 
-None of these steps has been executed.
+The new version goes to a **new private folder**
+(`~/medasset_app_a3`); the deployed one (`~/medasset_app`) stays
+untouched until the end, so a code rollback is a one-line change in
+`app_root.php`.
+
+Key rules for every phase:
+- Passwords and API keys are typed or generated **on the server only**,
+  never in Git, documentation, chat or e-mail.
+- Never put a key or password in a command line (`ps` shows command
+  lines to other users of the server). Use files with mode 600 and
+  `curl -H @file`.
+- Print lengths or "match/differ", never values.
+
+### Phase 0 - Local preparation
+
+1. Local: `git status` clean on `assignment-3`, full suite passed on both
+   PHP versions, and the commit to publish recorded (`git rev-parse
+   --short HEAD`).
+2. Local: list of the 47 private files and their checksums (the file
+   `SHA256SUMS-a3.txt` contains no secret and is uploaded with them):
+
+   ```bash
+   git ls-files src views database/schema.sql database/migrations database/setup/schema_setup.php database/setup/demo_data.php database/setup/setup_production_database.php database/setup/migrations.php database/setup/migrate_database.php database/setup/add_demo_equipment.php database/setup/demo_activity.php database/setup/reset_production_demo_activity.php > ../deploy-a3-files.txt
+   wc -l < ../deploy-a3-files.txt          # expected: 47
+   xargs sha256sum < ../deploy-a3-files.txt > ../SHA256SUMS-a3.txt
+   sha256sum public/index.php public/api.php public/assets/app.css
+   ```
+
+3. Agree a time with PharmaFlow (their dashboard warning depends on
+   `GET /api/v1/equipment` during phases 3 to 5).
+
+### Phase 1 - API keys (production)
+
+Two keys, one per direction (API.md section 1):
+
+| Key | Who generates it | Where MedAsset keeps it |
+|---|---|---|
+| Incoming: PharmaFlow calls MedAsset | MedAsset, on gnomo | `'api' => ['keys' => ['pharmaflow' => ...]]` |
+| Outgoing: MedAsset calls PharmaFlow | PharmaFlow | `'pharmaflow' => ['base_url' => ..., 'api_key' => ...]` |
+
+1. Generate the incoming key into a private file (nothing is printed):
+
+   ```
+   mkdir -m 700 -p ~/.medasset-keys
+   (umask 077; php -r 'echo bin2hex(random_bytes(32));' > ~/.medasset-keys/incoming.key)
+   wc -c ~/.medasset-keys/incoming.key     # expected: 64
+   ```
+
+2. Give it to PharmaFlow through a private channel agreed between the
+   two developers (for example in person, read in the SSH session), never
+   by e-mail, Git, chat history or documents. Receive PharmaFlow's key for
+   MedAsset the same way and store it in
+   `~/.medasset-keys/outgoing.key` with `(umask 077; cat > ~/.medasset-keys/outgoing.key)`
+   (paste, Enter, Ctrl+D).
+3. The keys are written into the configuration in phase 4, step 3.
+
+### Phase 2 - Backup and restore check
+
+1. Code and public files of the deployed version (kept until the end of
+   the Assignment):
+
+   ```
+   mkdir -m 700 -p ~/medasset_backups
+   tar -C ~ -czf ~/medasset_backups/a2-code-$(date -u +%Y%m%dT%H%MZ).tar.gz medasset_app public_html/medasset
+   chmod 600 ~/medasset_backups/*.tar.gz
+   tar -tzf ~/medasset_backups/a2-code-*.tar.gz | wc -l
+   ```
+
+2. Database: check that `pg_dump` and `pg_restore` exist and are version
+   17 or later (the server is PostgreSQL 17.12):
+
+   ```
+   pg_dump --version; pg_restore --version
+   ```
+
+   **If they are missing or older, stop:** no migration without a
+   restorable backup. Another backup method must then be prepared and
+   tested first.
+3. Row counts before the backup (read-only, no value printed but
+   counts):
+
+   ```
+   cd ~/medasset_app && php -r '$c=(require "config/local.production.php")["db"]; $p=new PDO("pgsql:host={$c["host"]};port={$c["port"]};dbname={$c["name"]}",$c["user"],$c["password"]); foreach(["users","equipment","fault_reports","work_orders"] as $t) echo $t," ",$p->query("SELECT count(*) FROM medasset.$t")->fetchColumn(),PHP_EOL;'
+   ```
+
+4. Dump only the `medasset` schema. Replace the `<...>` with the values of
+   `config/local.production.php`; the password is typed at the prompt
+   (`-W`), never in the command:
+
+   ```
+   F=~/medasset_backups/a2-db-$(date -u +%Y%m%dT%H%MZ).dump
+   pg_dump -h <database host> -p 5432 -U <database user> -d <database name> -n medasset -Fc -W -f "$F" && chmod 600 "$F" && sha256sum "$F"
+   ```
+
+5. Restore check without touching the database: the archive must list
+   the schema, the four tables and the same row counts as step 3:
+
+   ```
+   pg_restore -l "$F" | grep -E 'SCHEMA|TABLE '
+   pg_restore --data-only -f - "$F" | awk '/^COPY /{t=$2;n=0;next} /^\\\.$/{print t, n; t=""; next} t!=""{n++}'
+   ```
+
+   Optional, stronger check: copy the dump to the development computer
+   and restore it into a temporary local database
+   (`createdb medasset_restore_check`, `pg_restore -d medasset_restore_check "$F"`),
+   compare the counts, then drop that database and delete the copy. Never
+   restore it into `medasset_dev` or `medasset_test`.
+
+### Phase 3 - Maintenance window and migration
+
+1. Hide the application (keeps the file for rollback):
+
+   ```
+   mv ~/public_html/medasset/index.php ~/medasset_backups/index.php.a2
+   ```
+
+   The address must now answer "Not Found" or a directory error, not the
+   sign-in page.
+2. Create the new private folder with the configuration and log of the
+   deployed one:
+
+   ```
+   mkdir -m 700 ~/medasset_app_a3
+   cp -rp ~/medasset_app/config ~/medasset_app/logs ~/medasset_app_a3/
+   ```
+
+3. Copy the 47 files of phase 0 with FileZilla into `~/medasset_app_a3`,
+   keeping their folders, plus `SHA256SUMS-a3.txt`. Then:
+
+   ```
+   cd ~/medasset_app_a3 && sha256sum -c SHA256SUMS-a3.txt | grep -v ': OK$'; echo "checked"
+   for f in $(find src views database -name '*.php'); do php -l "$f" | grep -v '^No syntax'; done
+   chmod -R go-rwx ~/medasset_app_a3
+   ```
+
+   Expected: only `checked` (every file OK, no syntax error).
+4. Migration, first without keeping anything, then for real:
+
+   ```
+   cd ~/medasset_app_a3
+   php database/setup/migrate_database.php --environment=production --dry-run
+   php database/setup/migrate_database.php --environment=production
+   php database/setup/add_demo_equipment.php --environment=production --dry-run
+   php database/setup/add_demo_equipment.php --environment=production
+   ```
+
+   Expected: the dry run reports success and "rolled back"; the real run
+   commits once; the equipment script creates only the missing
+   demonstration items. Then repeat the counts of phase 2 step 3 (from
+   `~/medasset_app_a3`): same users, fault reports and work orders, and
+   more equipment only by the items just added.
+
+### Phase 4 - Publish the new version
+
+1. Point the public folder to the new private folder:
+
+   ```
+   printf '<?php\n\nreturn %s;\n' "'$HOME/medasset_app_a3'" > ~/public_html/medasset/app_root.php && chmod 644 ~/public_html/medasset/app_root.php
+   ```
+
+2. Copy with FileZilla `public/index.php`, `public/api.php` and
+   `public/assets/app.css` to `~/public_html/medasset/` (and `assets/`),
+   compare their SHA-256 with phase 0, then
+   `chmod 644 ~/public_html/medasset/*.php ~/public_html/medasset/assets/app.css`.
+3. Keys into the configuration. Edit
+   `~/medasset_app_a3/config/local.production.php` with `nano` and add the
+   `api` and `pharmaflow` sections as in
+   `config/local.production.example.php`, pasting each key from its file
+   (open it with `nano ~/.medasset-keys/incoming.key` in another SSH
+   window). The PharmaFlow `base_url` is
+   `https://gnomo.fe.up.pt/~<pharmaflow-user>/pharmaflow/public/api/v1`.
+   Check without printing the keys:
+
+   ```
+   cd ~/medasset_app_a3 && php -r '$c=require "config/local.production.php"; $in=trim(file_get_contents(getenv("HOME")."/.medasset-keys/incoming.key")); $out=trim(file_get_contents(getenv("HOME")."/.medasset-keys/outgoing.key")); echo "incoming ", hash_equals($in, $c["api"]["keys"]["pharmaflow"] ?? "") ? "match" : "differ", PHP_EOL, "outgoing ", hash_equals($out, $c["pharmaflow"]["api_key"] ?? "") ? "match" : "differ", PHP_EOL, "base_url https: ", str_starts_with($c["pharmaflow"]["base_url"] ?? "", "https://") ? "yes" : "no", PHP_EOL;'
+   chmod 600 config/local.production.php
+   ```
+
+4. URL rewriting for the agreed API address (D024), created on the
+   server from `deploy/api.htaccess.example`:
+
+   ```
+   printf '# MedAsset REST API URL rewriting (D021, D023)\nRewriteEngine On\nRewriteBase /~%s/medasset/\nRewriteRule ^api/v1/(.*)$ api.php/v1/$1 [L,QSA]\n' "$(whoami)" > ~/public_html/medasset/.htaccess && chmod 644 ~/public_html/medasset/.htaccess
+   ```
+
+   If the sign-in page then answers 500, remove `.htaccess` at once; the
+   API still works at `.../medasset/api.php/v1/...`.
+5. Expected public files: `.htaccess`, `api.php`, `app_root.php`,
+   `assets/app.css`, `index.php` (`find ~/public_html/medasset -type f | sort`).
+
+### Phase 5 - Reset mechanism
+
+The deployed reset script reads the removed `equipment.department`
+column; the new `database/setup/demo_activity.php` and
+`reset_production_demo_activity.php` were copied in phase 3. Check them
+read-only:
+
+```
+cd ~/medasset_app_a3 && php database/setup/reset_production_demo_activity.php --backup
+```
+
+Expected: a new private file in `backups/` and the current fault reports
+and work orders printed (no accounts or hashes). Run `--reset` only when
+the developer decides to empty the demonstration activity (section
+"Demonstration activity reset").
+
+### Phase 6 - Tests of the real application and endpoints
+
+With the VPN, after phase 4. Prepare a private header file for the
+incoming key (`curl -H @file` keeps the key out of the command line):
+
+```
+H=~/.medasset-keys/incoming.header
+(umask 077; printf 'X-API-Key: %s\n' "$(cat ~/.medasset-keys/incoming.key)" > "$H")
+B="https://gnomo.fe.up.pt/~$(whoami)/medasset"
+curl -sS -w ' %{http_code}\n' "$B/api/v1/status"                                   # 401, error unauthorized
+curl -sS -w ' %{http_code}\n' -H @"$H" "$B/api/v1/status"                          # 200 {"status":"ok","api_version":"v1"}
+curl -sS -w ' %{http_code}\n' -H @"$H" "$B/api/v1/equipment?department=ICU&type=infusion_pump"   # 200, counts and list
+curl -sS -w ' %{http_code}\n' -H @"$H" "$B/api/v1/equipment?department=NEU"        # 404 unknown_department
+curl -sS -w ' %{http_code}\n' -H @"$H" "$B/api.php/v1/status"                      # 200 (PATH_INFO fallback)
+rm "$H"
+```
+
+Then:
+
+| Check | Expected |
+|---|---|
+| Browser: sign-in, inventory, main workflow, refusals (as in Step 9) | As before; the inventory shows the departments and the added equipment |
+| Browser as a manager: dashboard, "Infusion pump demand" | No "Simulated" notice; open and urgent orders equal to PharmaFlow's own numbers for the same moment; Radiology "Not reported by PharmaFlow" unless PharmaFlow lists it |
+| PharmaFlow calls `GET /api/v1/equipment` from their server | Their page shows MedAsset's pumps; record the date and result |
+| `tail -n 20 ~/medasset_app_a3/logs/php-errors.log` | No `MedAsset integration failure` and no technical failure (or a reason that explains a problem) |
+| Session cookie, private URLs (as in Step 9) | Unchanged |
+
+Record the results in "Execution record" and README.md, as **real**
+integration tests (the simulated ones stay recorded separately).
+
+### Phase 7 - Rollback
+
+Choose by the phase reached. Each needs the developer's decision.
+
+| Situation | Rollback |
+|---|---|
+| Before phase 3 step 4 (database not migrated) | `mv ~/medasset_backups/index.php.a2 ~/public_html/medasset/index.php`; if `app_root.php` was changed, set it back to `'$HOME/medasset_app'`; remove `api.php` and `.htaccess`. The old application works again |
+| Migration failed | It runs in one transaction: nothing was kept. Same as the row above |
+| After the migration (problem in phases 4 to 6) | Prefer a fix in the new version. If the old version must come back: hide the application (move `index.php` away), restore the database from the phase 2 dump, then the code as in the first row |
+
+Database restore (only with the dump verified in phase 2; it replaces
+the `medasset` schema and nothing else):
+
+```
+pg_restore -h <database host> -p 5432 -U <database user> -d <database name> --clean --if-exists -n medasset -W "$F"
+```
+
+Then repeat the counts of phase 2 step 3 with `~/medasset_app`: they
+must equal the counts before the migration.
+
+### Phase 8 - Clean-up
+
+After the tests pass and PharmaFlow confirms:
+- `rm -r ~/.medasset-keys` (the keys are in the configuration);
+- keep `~/medasset_backups` (mode 700) until the Assignment is graded,
+  then delete it; it contains the database dump;
+- remove the old private folder `~/medasset_app` only by a separate
+  decision (it is the code rollback);
+- remove `config/local.production.php.bak-d019` (pending since
+  2026-11-21);
+- update "Status" at the top of this guide.
 
 ## API server checks (D023, not executed)
 

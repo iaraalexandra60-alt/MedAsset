@@ -347,6 +347,10 @@ phrase. Nothing below runs without the developer's authorization.
 | R1 | `production_db_rollback.ps1` | database, FEUP | Database back to the backup of step 4 (migrated schema kept aside) |
 | R2 | `publish_a3.ps1 -Step restore-application [-DatabaseRestored]` | FEUP | Assignment 2 application back |
 
+Steps 3 to 5 in one command, which stops at the first failure and never
+migrates: `prepare_migration.ps1` (it also checks over HTTPS that the
+sign-in page is no longer served).
+
 Step 6 refuses to run unless the application is hidden, the latest
 backup was taken after hiding (with its server copies), its rehearsal
 PASSED, and a release package of the clean commit exists. Step 7
@@ -1200,3 +1204,13 @@ Problems found and fixed while writing the test:
   gnomo at non-existent addresses (`~<local user>/medasset`,
   `~fictional-pf/...`); no application or data was reached or changed.
   The fake `curl` is now a bash function, which always takes precedence.
+
+### 2026-12-17 - Production API keys (developer)
+
+`deploy/production_keys.ps1`: MedAsset key generated on gnomo (64
+characters), PharmaFlow key for MedAsset stored (48 characters), folder
+`~/.medasset-keys` mode 700, files 600. The MedAsset key was sent to
+PharmaFlow privately. PharmaFlow has not confirmed the fingerprints yet
+(the developer decided to continue; `publish_a3.ps1 -Step verify` will
+show whether both keys work). Publication authorized by the developer,
+starting with steps 3 to 5 only.

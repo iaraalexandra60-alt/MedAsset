@@ -6,8 +6,9 @@
  * ensure_schema() never drops or recreates anything:
  * - no MedAsset tables: applies database/schema.sql in one transaction;
  * - all tables with the expected columns: changes nothing;
- * - the Assignment 2 structure: throws without changes and points to
- *   database/setup/migrate_database.php (D022);
+ * - the Assignment 2 structure, or the Assignment 3 structure before
+ *   migration 002: throws without changes and points to
+ *   database/setup/migrate_database.php (D022, D028);
  * - some tables, or different columns: throws without changes, so the
  *   difference can be reviewed before anything is altered.
  *
@@ -29,6 +30,23 @@ const SCHEMA_EXPECTED_COLUMNS = [
         'id', 'fault_report_id', 'state', 'assigned_technician_id', 'assigned_by_manager_id', 'assigned_at',
         'started_at', 'corrective_actions', 'completed_at', 'approved_by_manager_id', 'approved_at',
     ],
+    'external_fault_reports' => [
+        'fault_report_id', 'client', 'idempotency_key', 'request_sha256', 'reporter_id', 'reporter_name',
+        'reporter_role', 'department_code', 'received_at',
+    ],
+];
+
+/**
+ * Assignment 3 structure as published on 2026-12-17 (migration 001 only;
+ * tests/Fixtures/assignment3_schema.sql), the input of migration 002.
+ */
+const ASSIGNMENT3_EXPECTED_COLUMNS = [
+    'schema_migrations' => SCHEMA_EXPECTED_COLUMNS['schema_migrations'],
+    'departments' => SCHEMA_EXPECTED_COLUMNS['departments'],
+    'users' => SCHEMA_EXPECTED_COLUMNS['users'],
+    'equipment' => SCHEMA_EXPECTED_COLUMNS['equipment'],
+    'fault_reports' => SCHEMA_EXPECTED_COLUMNS['fault_reports'],
+    'work_orders' => SCHEMA_EXPECTED_COLUMNS['work_orders'],
 ];
 
 /** Assignment 2 structure (tests/Fixtures/assignment2_schema.sql), the input of migration 001. */
@@ -43,10 +61,12 @@ const ASSIGNMENT2_EXPECTED_COLUMNS = [
 ];
 
 /** Migrations included in database/schema.sql, in order (database/migrations/). */
-const SCHEMA_MIGRATIONS = ['001_departments_and_equipment_types'];
+const SCHEMA_MIGRATIONS = ['001_departments_and_equipment_types', '002_external_fault_reports'];
 
 const SCHEMA_STATE_EMPTY = 'empty';
 const SCHEMA_STATE_ASSIGNMENT2 = 'assignment2';
+/** Assignment 3 as published: migration 001 applied, 002 not yet. */
+const SCHEMA_STATE_MIGRATION_001 = 'migration_001';
 const SCHEMA_STATE_CURRENT = 'current';
 const SCHEMA_STATE_UNKNOWN = 'unknown';
 
@@ -75,8 +95,9 @@ function find_existing_schema_tables(PDO $pdo, string $schema = 'public', array 
 
 /**
  * Classifies the MedAsset tables of the schema without changing anything:
- * empty, the Assignment 2 structure, the current structure (with every
- * migration recorded), or unknown (partial or different).
+ * empty, the Assignment 2 structure, the Assignment 3 structure before
+ * migration 002, the current structure (with every migration recorded),
+ * or unknown (partial or different).
  */
 function schema_state(PDO $pdo, string $schema = 'public'): string
 {
@@ -96,6 +117,17 @@ function schema_state(PDO $pdo, string $schema = 'public'): string
         return $recorded === SCHEMA_MIGRATIONS ? SCHEMA_STATE_CURRENT : SCHEMA_STATE_UNKNOWN;
     }
 
+    if ($current === array_keys(ASSIGNMENT3_EXPECTED_COLUMNS)) {
+        if (find_schema_differences($pdo, $schema, ASSIGNMENT3_EXPECTED_COLUMNS) !== []) {
+            return SCHEMA_STATE_UNKNOWN;
+        }
+        $recorded = $pdo->query(
+            'SELECT version FROM ' . \MedAsset\Data\quote_schema_name($schema) . '.schema_migrations ORDER BY version'
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        return $recorded === [SCHEMA_MIGRATIONS[0]] ? SCHEMA_STATE_MIGRATION_001 : SCHEMA_STATE_UNKNOWN;
+    }
+
     $isAssignment2 = $current === array_keys(ASSIGNMENT2_EXPECTED_COLUMNS)
         && find_schema_differences($pdo, $schema, ASSIGNMENT2_EXPECTED_COLUMNS) === [];
 
@@ -107,9 +139,10 @@ function schema_state(PDO $pdo, string $schema = 'public'): string
  */
 function ensure_schema(PDO $pdo, string $schema = 'public'): string
 {
-    if (schema_state($pdo, $schema) === SCHEMA_STATE_ASSIGNMENT2) {
+    $state = schema_state($pdo, $schema);
+    if ($state === SCHEMA_STATE_ASSIGNMENT2 || $state === SCHEMA_STATE_MIGRATION_001) {
         throw new RuntimeException(
-            'The database uses the Assignment 2 structure. Convert it with database/setup/migrate_database.php. No changes made.'
+            'The database uses an earlier MedAsset structure (' . $state . '). Convert it with database/setup/migrate_database.php. No changes made.'
         );
     }
 

@@ -70,10 +70,11 @@ try {
     $file = 'demo-activity-' . gmdate('Ymd-His') . 'Z-' . bin2hex(random_bytes(3)) . '.jsonl';
     write_demo_activity_backup($export, ACTIVITY_BACKUP_DIR . '/' . $file);
     echo sprintf(
-        'Backup written: backups/%s (mode 600): %d fault reports, %d work orders.',
+        'Backup written: backups/%s (mode 600): %d fault reports, %d work orders, %d external report records.',
         $file,
         count($export['fault_reports']),
-        count($export['work_orders'])
+        count($export['work_orders']),
+        count($export['external_fault_reports'])
     ) . PHP_EOL;
 
     if ($mode === '--backup') {
@@ -85,10 +86,11 @@ try {
 
     $result = reset_demo_activity($pdo, $schema);
     echo sprintf(
-        'Reset done: %d fault reports and %d work orders deleted; identifiers restart at 1. '
+        'Reset done: %d fault reports, %d work orders and %d external report records deleted; identifiers restart at 1. '
         . 'Kept: %d accounts (passwords unchanged) and %d equipment items, all Available.',
         $result['deleted_fault_reports'],
         $result['deleted_work_orders'],
+        $result['deleted_external_fault_reports'],
         $result['users'],
         $result['equipment']
     ) . PHP_EOL;

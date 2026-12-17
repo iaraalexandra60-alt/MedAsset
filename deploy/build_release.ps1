@@ -3,7 +3,7 @@
 #
 # Takes the files from the current Git commit (not the working folder),
 # with LF line endings, and writes to %LOCALAPPDATA%\medasset-deploy:
-#   release-<commit>.tar.gz  private/ (the 47 private files + SHA256SUMS)
+#   release-<commit>.tar.gz  private/ (the 49 private files + SHA256SUMS)
 #                            public/  (index.php, api.php, assets/app.css)
 #   release-<commit>.json    commit, file counts, SHA-256 of the package
 # The working tree must be clean, so the package equals a pushed commit.
@@ -23,7 +23,7 @@ try {
         database/setup/migrations.php database/setup/migrate_database.php database/setup/add_demo_equipment.php `
         database/setup/demo_activity.php database/setup/reset_production_demo_activity.php)
     $publicFiles = 'public/index.php', 'public/api.php', 'public/assets/app.css'
-    if ($privateFiles.Count -ne 47) { throw "Expected 47 private files, found $($privateFiles.Count). Check the list in DEPLOYMENT.md phase 0." }
+    if ($privateFiles.Count -ne 49) { throw "Expected 49 private files, found $($privateFiles.Count). Check the list in DEPLOYMENT.md phase 0." }
 
     New-Item -ItemType Directory -Force $DeployDir | Out-Null
     $stage = Join-Path $DeployDir "release-$commit"

@@ -21,6 +21,8 @@ const API_KEY_PLACEHOLDER_PREFIX = 'replace-with';
  * Read only when the environment is "test".
  */
 const TEST_API_KEY_VARIABLE = 'MEDASSET_TEST_API_KEY';
+/** Test environment only: a fictional client with no permission ("tests_limited"). */
+const TEST_LIMITED_API_KEY_VARIABLE = 'MEDASSET_TEST_LIMITED_API_KEY';
 
 /**
  * Accepted keys by client name, from 'api' => ['keys' => [...]] in the
@@ -40,6 +42,10 @@ function configured_api_keys(array $config, string $environment): array
         if (is_string($testKey)) {
             $keys['tests'] = $testKey;
         }
+        $limitedKey = getenv(TEST_LIMITED_API_KEY_VARIABLE);
+        if (is_string($limitedKey)) {
+            $keys['tests_limited'] = $limitedKey;
+        }
     }
 
     return array_filter(
@@ -53,24 +59,57 @@ function configured_api_keys(array $config, string $environment): array
 }
 
 /**
- * True when the provided key matches one of the accepted keys. Uses
- * hash_equals() and compares with every key, so the time does not
- * depend on which key matched.
+ * The client whose key was provided (the key of $keys that matched), or
+ * null. Uses hash_equals() and compares with every key, so the time does
+ * not depend on which key matched. The client name decides what the
+ * request may do (API_CLIENT_PERMISSIONS, D028); nothing sent in the
+ * request body or headers can change it.
+ *
+ * @param array<string, string> $keys client => key
+ */
+function authenticated_api_client(mixed $provided, array $keys): ?string
+{
+    if (!is_string($provided) || $provided === '') {
+        return null;
+    }
+
+    $client = null;
+    foreach ($keys as $name => $key) {
+        if (hash_equals($key, $provided) && $client === null) {
+            $client = (string) $name;
+        }
+    }
+
+    return $client;
+}
+
+/**
+ * True when the provided key matches one of the accepted keys.
  *
  * @param array<string, string> $keys
  */
 function is_valid_api_key(mixed $provided, array $keys): bool
 {
-    if (!is_string($provided) || $provided === '') {
-        return false;
-    }
+    return authenticated_api_client($provided, $keys) !== null;
+}
 
-    $valid = false;
-    foreach ($keys as $key) {
-        $valid = hash_equals($key, $provided) || $valid;
-    }
+/** What an authenticated client may do (D028). */
+const API_PERMISSION_READ_EQUIPMENT = 'read_equipment';
+const API_PERMISSION_REPORT_FAULTS = 'report_faults';
 
-    return $valid;
+/**
+ * Permissions of each API client. A configured client that is not listed
+ * here can only call GET /api/v1/status. "tests" is the fictional client
+ * of the automated tests (MEDASSET_TEST_API_KEY, test environment only).
+ */
+const API_CLIENT_PERMISSIONS = [
+    'pharmaflow' => [API_PERMISSION_READ_EQUIPMENT, API_PERMISSION_REPORT_FAULTS],
+    'tests' => [API_PERMISSION_READ_EQUIPMENT, API_PERMISSION_REPORT_FAULTS],
+];
+
+function api_client_can(string $client, string $permission): bool
+{
+    return in_array($permission, API_CLIENT_PERMISSIONS[$client] ?? [], true);
 }
 
 /**

@@ -185,9 +185,14 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $this->users();
         self::$pharmaFlow->respond(200, FakePharmaFlow::demandBody(['ICU' => 1]), 'application/json', 4.0);
 
+        // Sign in first: only the dashboard request is timed (the sign-in
+        // checks a bcrypt password, which takes time of its own).
+        $client = $this->signedInClient('manager');
         $start = microtime(true);
-        $body = $this->dashboard();
+        $response = $client->get('index.php?page=dashboard');
         $elapsed = microtime(true) - $start;
+        $this->assertSame(200, $response->status);
+        $body = $response->body;
 
         $this->assertDemandUnavailable($body, 'timeout', 'PharmaFlow did not answer within 3 seconds.');
         $this->assertLessThan(4.0, $elapsed, 'The page waits at most about 3 seconds for PharmaFlow.');

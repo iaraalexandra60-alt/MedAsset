@@ -48,6 +48,7 @@ use const MedAsset\PERMISSION_VIEW_DASHBOARD;
 use const MedAsset\PERMISSION_VIEW_EQUIPMENT_DETAILS;
 use const MedAsset\PERMISSION_VIEW_INVENTORY;
 use const MedAsset\PERMISSION_VIEW_WORK_ORDERS;
+use const MedAsset\ROLE_EXTERNAL_SYSTEM;
 use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
 use const MedAsset\WORK_ORDER_ACTION_ASSIGN;
 
@@ -364,6 +365,10 @@ function require_signed_in_user(PDO $pdo): ?array
 {
     $userId = signed_in_user_id();
     $user = $userId === null ? null : find_user_by_id($pdo, $userId);
+    // A technical account of an API client never has a web session (D028).
+    if ($user !== null && $user['role'] === ROLE_EXTERNAL_SYSTEM) {
+        $user = null;
+    }
 
     if ($user === null) {
         if ($userId !== null) {

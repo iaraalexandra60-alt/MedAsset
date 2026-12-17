@@ -535,3 +535,25 @@ which are read only when the environment is `test`.
   real PharmaFlow base URL in the private production configuration,
   only when authorised.
 
+### 11.3. Prepared, not published: external fault reporting (D028)
+
+- **Client authorization:** `authenticated_api_client()` (`src/api/auth.php`)
+  returns the client of the key; `API_ROUTES` gives each route the
+  permission it needs, checked with `api_client_can()` against
+  `API_CLIENT_PERMISSIONS` (403 `forbidden` otherwise).
+- **Business rule:** `submit_external_fault_report()` in
+  `src/external_fault_reports.php`: client permission (again), key
+  format, provisional request validation, SHA-256 of the normalised
+  request.
+- **Data:** `create_external_fault_report()` in `src/data/fault_reports.php`
+  shares `lock_equipment_for_report()` and
+  `insert_report_with_open_work_order()` with the web form path; adds the
+  idempotency advisory lock (`IDEMPOTENCY_LOCK_SQL`), the replay or
+  conflict, the department check and `ensure_external_account()`.
+- **Migration 002** (`database/migrations/002_external_fault_reports.sql`)
+  and `schema_state()` with the new state `migration_001` (published
+  Assignment 3); `migrate_schema()` applies the missing migrations in
+  order.
+- **Reset:** `DEMO_ACTIVITY_TABLES` includes `external_fault_reports`.
+- **Sign-in:** `authenticate_user()` and `require_signed_in_user()`
+  refuse the role `external_system`.

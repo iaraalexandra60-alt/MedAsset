@@ -57,13 +57,15 @@ private configuration of MedAsset.
 | Keys | Private configuration: `'api' => ['keys' => ['pharmaflow' => '...']]`. Keys shorter than 32 characters or starting with `replace-with` are ignored. Production keys are not configured yet |
 | HTTPS | Required in production; local environments use HTTP on `127.0.0.1` |
 | Responses | `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` |
-| Order of checks | HTTPS (production), configured key, valid key, path, method, handler. Authentication comes before routing |
+| Order of checks | HTTPS (production), configured key, valid key (which identifies the client), path, method, client permission, handler. Authentication comes before routing |
+| Client permissions (D028) | `pharmaflow`: `read_equipment` (`GET /api/v1/equipment`), `report_faults` (planned `POST /api/v1/fault-reports`). `GET /api/v1/status` needs no permission |
 
 Implemented error codes (agreed format):
 
 | HTTP | `code` | When |
 |---|---|---|
 | 401 | `unauthorized` | Missing or invalid `X-API-Key` |
+| 403 | `forbidden` | Valid key of a client without the permission the route needs (D028) |
 | 403 | `https_required` | HTTP request in production |
 | 400 | `invalid_parameter` | `GET /api/v1/equipment`: missing, unknown, repeated or malformed query parameter |
 | 400 | `unknown_equipment_type` | `GET /api/v1/equipment`: well-formed type that does not exist |
@@ -86,7 +88,7 @@ Implemented endpoints:
 |---|---|---|---|---|
 | MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
-| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have, postponed | Not drafted |
+| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Proposed (section 7, D028); rules implemented and tested locally, not routed |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
@@ -315,5 +317,48 @@ code MedAsset does not know, not added to the table.
 3. A first real call between the two servers once MedAsset is deployed
    (MedAsset could not reach the FEUP server from the development
    computer on 2026-12-17).
-4. For the postponed `POST /api/v1/fault-reports`: fields and how the
-   reporting nurse is identified in MedAsset.
+4. For `POST /api/v1/fault-reports` (section 7): the format of the
+   PharmaFlow user id and the names of its roles, which roles may report
+   faults, whether each user belongs to one department, and whether
+   PharmaFlow accepts `Idempotency-Key` and `equipment_code`.
+
+## 7. PROPOSED contract: `POST /api/v1/fault-reports` (MedAsset, D028)
+
+> **Proposal - not routed, not published.** The rules below (client
+> authorization, idempotency, transaction) are implemented and tested
+> locally; the formats of the external user (`reported_by.id`, `role`)
+> and the maximum description length are provisional until PharmaFlow
+> confirms them.
+
+```
+POST {MedAsset base URL}/fault-reports
+X-API-Key: <key of PharmaFlow for MedAsset>
+Idempotency-Key: <one value per report, 8-100 characters A-Z a-z 0-9 . _ : ->
+Content-Type: application/json
+
+{"equipment_code": "EQ-0007", "department": "ICU",
+ "description": "Occlusion alarm does not stop.",
+ "reported_by": {"id": "PF-123", "name": "Ana Silva", "role": "nurse"}}
+```
+
+| Field | Rule (provisional where marked) |
+|---|---|
+| `equipment_code` | Code of a MedAsset equipment item (as in `GET /api/v1/equipment`) |
+| `department` | Department code; the equipment must belong to it |
+| `description` | Meaningful text, at most 2000 characters (provisional) |
+| `reported_by.id` | User id in PharmaFlow, 1-100 visible characters without spaces (provisional) |
+| `reported_by.name` | Meaningful text, at most 100 characters |
+| `reported_by.role` | Role in PharmaFlow, lowercase letters, digits and `_` (provisional; recorded only, grants nothing) |
+
+Unknown fields are refused. Planned answers:
+
+| HTTP | Case |
+|---|---|
+| 201 | Created: fault report id and submission time, work order id and state `open`, equipment code, name and department |
+| 201 + `Idempotent-Replayed: true` | Same key and same request: the original result, nothing new created |
+| 400 | Invalid JSON or field (`invalid_request`, with the field), missing or invalid `Idempotency-Key` |
+| 401 / 403 | Invalid key / client without the `report_faults` permission (`forbidden`) |
+| 404 | Unknown equipment (`equipment_not_found`) |
+| 409 | Pending work order (`equipment_unavailable`); key reused with another request (`idempotency_key_reused`) |
+| 413 / 415 | Body too large / not JSON |
+| 422 | Equipment of another department (`equipment_not_in_department`) |

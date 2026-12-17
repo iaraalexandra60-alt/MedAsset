@@ -190,8 +190,8 @@ final class TestData
     }
 
     /**
-     * Deletes only the rows created for this test: work orders and reports
-     * of its equipment, then its equipment and users.
+     * Deletes only the rows created for this test: external report records,
+     * work orders and reports of its equipment, then its equipment and users.
      */
     public function cleanup(): void
     {
@@ -203,6 +203,10 @@ final class TestData
         $users = '{' . implode(',', $this->userIds) . '}';
 
         $this->pdo->beginTransaction();
+        $this->pdo->prepare(
+            'DELETE FROM external_fault_reports WHERE fault_report_id IN
+                 (SELECT id FROM fault_reports WHERE equipment_id = ANY (CAST(:ids AS bigint[])))'
+        )->execute(['ids' => $equipment]);
         $this->pdo->prepare(
             'DELETE FROM work_orders WHERE fault_report_id IN
                  (SELECT id FROM fault_reports WHERE equipment_id = ANY (CAST(:ids AS bigint[])))'

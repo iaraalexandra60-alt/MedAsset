@@ -117,7 +117,7 @@ INSERT INTO work_orders (fault_report_id, state) VALUES (1, 'open');
 
     # --- Migrate (real release package and migration scripts) --------------
     $mg = Invoke-Fake (Get-MigrateScript $ts $commit 2) -InputFile $package
-    Check 'Migrate: release checked (47 files, checksums, PHP syntax) and installed' ($mg.exit -eq 0 -and $mg.info['release_private_files'] -eq '47' -and $mg.info['php_syntax'] -eq 'ok' -and $mg.info['release_sha256'] -eq (Get-Sha256 $package)) (($mg.messages + ($mg.info.Keys | ForEach-Object { "$_=$($mg.info[$_])" })) -join ' | ')
+    Check 'Migrate: release checked (49 files, checksums, PHP syntax) and installed' ($mg.exit -eq 0 -and $mg.info['release_private_files'] -eq '49' -and $mg.info['php_syntax'] -eq 'ok' -and $mg.info['release_sha256'] -eq (Get-Sha256 $package)) (($mg.messages + ($mg.info.Keys | ForEach-Object { "$_=$($mg.info[$_])" })) -join ' | ')
     Check 'Migrate: migration and demonstration equipment applied' ($mg.info['migrated'] -eq 'yes' -and (($mg.messages -join ' ') -match 'Structure after: current'))
     $after = ConvertTo-Fingerprints (Invoke-Psql $Port $Role $Db (Get-FingerprintSql -Migrated) -ReadOnly)
     $origDepartments = Invoke-Psql $Port $Role $Db "SELECT md5(string_agg(concat_ws('|', e.id, e.code, d.name), E'

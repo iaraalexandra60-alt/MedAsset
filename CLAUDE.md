@@ -64,7 +64,10 @@ Implement the scope defined in SPEC.md.
 ## 5. Critical workflow rules
 
 Preserve these decisions throughout the implementation:
-- Only Healthcare Professionals submit fault reports.
+- Only Healthcare Professionals submit fault reports in the web
+  interface. Through the API, only an authenticated client with the
+  `report_faults` permission does (D028); its technical account never
+  signs in.
 - The manager assigns a work order, only from "Open" to "Assigned".
 - Reassignment is outside the MVP.
 - Only the assigned technician starts the intervention.

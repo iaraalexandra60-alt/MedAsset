@@ -30,9 +30,14 @@ const API_VERSION = 'v1';
  * Allowlist of paths (after the API prefix) and methods. The equipment
  * endpoint uses a provisional contract (API.md, D025).
  */
+/**
+ * Path => method => [handler, permission the client needs (null: any
+ * authenticated client)]. The permission comes from the client of the
+ * API key (api_client_can(), D028).
+ */
 const API_ROUTES = [
-    'v1/status' => ['GET' => 'show_status'],
-    'v1/equipment' => ['GET' => 'show_equipment'],
+    'v1/status' => ['GET' => ['show_status', null]],
+    'v1/equipment' => ['GET' => ['show_equipment', API_PERMISSION_READ_EQUIPMENT]],
 ];
 
 /**
@@ -67,7 +72,8 @@ function handle_api_request(string $projectRoot, callable $openDatabase): void
         send_error(ApiError::ServiceUnavailable);
         return;
     }
-    if (!is_valid_api_key($_SERVER['HTTP_X_API_KEY'] ?? null, $keys)) {
+    $client = authenticated_api_client($_SERVER['HTTP_X_API_KEY'] ?? null, $keys);
+    if ($client === null) {
         send_error(ApiError::Unauthorized);
         return;
     }
@@ -78,14 +84,19 @@ function handle_api_request(string $projectRoot, callable $openDatabase): void
         return;
     }
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-    $handler = API_ROUTES[$path][$method] ?? null;
-    if ($handler === null) {
+    $route = API_ROUTES[$path][$method] ?? null;
+    if ($route === null) {
         header('Allow: ' . implode(', ', array_keys(API_ROUTES[$path])));
         send_error(ApiError::MethodNotAllowed);
         return;
     }
+    [$handler, $permission] = $route;
+    if ($permission !== null && !api_client_can($client, $permission)) {
+        send_error(ApiError::Forbidden);
+        return;
+    }
 
-    (__NAMESPACE__ . '\\' . $handler)($openDatabase);
+    (__NAMESPACE__ . '\\' . $handler)($openDatabase, $client);
 }
 
 /**
@@ -93,7 +104,7 @@ function handle_api_request(string $projectRoot, callable $openDatabase): void
  * valid. It does not use the database. Technical endpoint of MedAsset,
  * not part of the agreed contracts (API.md).
  */
-function show_status(callable $openDatabase): void
+function show_status(callable $openDatabase, string $client): void
 {
     send_json(['status' => 'ok', 'api_version' => API_VERSION]);
 }

@@ -25,6 +25,7 @@ use function MedAsset\approve_work_order;
 use function MedAsset\assign_work_order;
 use function MedAsset\complete_work_order;
 use function MedAsset\start_intervention;
+use function MedAsset\submit_external_fault_report;
 use function MedAsset\submit_fault_report;
 use function MedAsset\Tests\Support\open_test_database;
 
@@ -87,6 +88,22 @@ $output = match ($operation) {
             'error' => $result->error?->value,
             'manager_id' => $managerId,
             'approved_at' => $result->recordedAt?->format('Y-m-d H:i:s.uP'),
+        ];
+    })(),
+    'submit_external_fault_report' => (function () use ($pdo, $rawArguments): array {
+        [$client, $idempotencyKey, $equipmentCode, $department] = $rawArguments;
+        $result = submit_external_fault_report($pdo, $client, $idempotencyKey, [
+            'equipment_code' => $equipmentCode,
+            'department' => $department,
+            'description' => 'Fictional concurrent external fault report.',
+            'reported_by' => ['id' => 'PF-fictional-1', 'name' => 'Fictional Nurse', 'role' => 'nurse'],
+        ]);
+        return [
+            'successful' => $result->isSuccessful(),
+            'replayed' => $result->replayed,
+            'error' => $result->error?->value,
+            'fault_report_id' => $result->report['fault_report_id'] ?? null,
+            'work_order_id' => $result->report['work_order_id'] ?? null,
         ];
     })(),
 };

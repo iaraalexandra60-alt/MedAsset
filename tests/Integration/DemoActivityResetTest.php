@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 use function MedAsset\Data\connect_database;
+use function MedAsset\Data\create_external_fault_report;
 use function MedAsset\Data\fetch_dashboard_figures;
 use function MedAsset\Data\list_equipment_with_pending_status;
 use function MedAsset\Data\load_database_config;
@@ -77,7 +78,8 @@ final class DemoActivityResetTest extends TestCase
     {
         $export = export_demo_activity($this->pdo, $this->schema);
 
-        $this->assertSame(['fault_reports', 'work_orders'], array_keys($export));
+        $this->assertSame(['fault_reports', 'work_orders', 'external_fault_reports'], array_keys($export));
+        $this->assertSame([], $export['external_fault_reports'], 'No report came through the API.');
         $this->assertCount(2, $export['fault_reports']);
         $this->assertCount(2, $export['work_orders']);
         $this->assertSame(array_keys($export['fault_reports'][0]), DEMO_ACTIVITY_COLUMNS['fault_reports']);
@@ -87,6 +89,28 @@ final class DemoActivityResetTest extends TestCase
         $json = json_encode($export);
         $this->assertStringNotContainsString('password', $json);
         $this->assertStringNotContainsString('$2y$', $json, 'No password hash.');
+    }
+
+    public function testResetAlsoEmptiesExternalReportsAndKeepsTheTechnicalAccount(): void
+    {
+        $created = create_external_fault_report($this->pdo, [
+            'client' => 'tests', 'client_display_name' => 'Automated tests (external report)',
+            'idempotency_key' => 'reset-test-key-0001', 'request_sha256' => str_repeat('a', 64),
+            'equipment_code' => 'EQ-0007', 'department_code' => 'ICU', 'description' => 'Fictional external fault.',
+            'reporter_id' => 'PF-test-1', 'reporter_name' => 'Fictional Nurse', 'reporter_role' => 'nurse',
+        ]);
+        $this->assertSame('created', $created['outcome']);
+        $users = $this->pdo->query('SELECT id, username, role, password_hash FROM users ORDER BY id')->fetchAll();
+
+        $export = export_demo_activity($this->pdo, $this->schema);
+        $this->assertCount(1, $export['external_fault_reports'], 'The external record is in the backup.');
+        $result = reset_demo_activity($this->pdo, $this->schema);
+
+        $this->assertSame(3, $result['deleted_fault_reports']);
+        $this->assertSame(1, $result['deleted_external_fault_reports']);
+        $this->assertSame(6, $result['users'], 'Five demonstration accounts and the technical account are kept.');
+        $this->assertSame($users, $this->pdo->query('SELECT id, username, role, password_hash FROM users ORDER BY id')->fetchAll());
+        $this->assertSame(0, (int) $this->pdo->query('SELECT count(*) FROM external_fault_reports')->fetchColumn());
     }
 
     public function testBackupIsAPrivateNewFileThatIsNeverOverwritten(): void
@@ -122,7 +146,7 @@ final class DemoActivityResetTest extends TestCase
         $result = reset_demo_activity($this->pdo, $this->schema);
 
         $this->assertSame(
-            ['deleted_fault_reports' => 2, 'deleted_work_orders' => 2, 'users' => 5, 'equipment' => count(DEMO_EQUIPMENT)],
+            ['deleted_fault_reports' => 2, 'deleted_work_orders' => 2, 'deleted_external_fault_reports' => 0, 'users' => 5, 'equipment' => count(DEMO_EQUIPMENT)],
             $result
         );
         $this->assertSame($users, $this->pdo->query('SELECT id, username, role, password_hash FROM users ORDER BY id')->fetchAll());

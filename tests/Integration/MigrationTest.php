@@ -148,7 +148,7 @@ final class MigrationTest extends TestCase
 
         $afterSecond = $this->snapshot($schema) + ['catalog' => $this->describe($schema->admin(), $schema->name)];
         $this->assertSame($afterFirst, $afterSecond, 'No duplicate department, migration row or data change.');
-        $this->assertSame(1, (int) $schema->connect()->query('SELECT count(*) FROM schema_migrations')->fetchColumn());
+        $this->assertSame(2, (int) $schema->connect()->query('SELECT count(*) FROM schema_migrations')->fetchColumn(), 'Migrations 001 and 002.');
         $this->assertSame(5, (int) $schema->connect()->query('SELECT count(*) FROM departments')->fetchColumn());
     }
 

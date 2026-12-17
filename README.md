@@ -608,6 +608,27 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, external fault reporting prepared locally (D028, not
+routed, not published; 2026-12-17, Git Bash). Migration 002 applied to
+the test database `medasset_test` only (fictional data); the
+development database is still in the `migration_001` state (it works,
+and is migrated with `php database/setup/migrate_database.php
+--environment=development` when authorised).
+
+New tests: `Migration002Test` (7: from the published Assignment 3
+structure, every row and the features preserved, structure identical to
+`schema.sql`, dry run, second run, refusals), `ExternalFaultReportTest`
+(11: report and "open" work order, technical account that cannot sign
+in, users unchanged, replay with the original result also after the
+workflow and a new report, conflicts, other client, pending equipment,
+department, client permission, invalid input),
+`ExternalFaultReportConcurrencyTest` (3, independent processes and
+connections: same key for different equipment, same request twice,
+different keys for one equipment), `ExternalFaultReportRulesTest` (19),
+`ApiClientPermissionHttpTest` (4), one new reset test. The timing test
+of the dashboard now signs in before measuring (the bcrypt sign-in had
+made it exceed 4 s on this computer, also with the previous code).
+
 Assignment 3, read-only production pre-check `deploy/feup_a3_precheck.php`
 (2026-12-17, Git Bash), DEPLOYMENT.md phase S. Tested only against
 temporary schemas of `medasset_test` with fictional data; not run on the

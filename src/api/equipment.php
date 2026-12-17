@@ -98,7 +98,7 @@ function equipment_query_error(EquipmentQueryError $error): ApiError
 /**
  * GET /api/v1/equipment?department=<code>[&type=<type>]
  */
-function show_equipment(callable $openDatabase): void
+function show_equipment(callable $openDatabase, string $client): void
 {
     $query = read_equipment_query($_GET);
     if ($query instanceof ApiError) {

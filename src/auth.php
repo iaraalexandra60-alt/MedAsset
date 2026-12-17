@@ -36,6 +36,11 @@ function authenticate_user(PDO $pdo, string $username, #[\SensitiveParameter] st
     if (!password_verify($password, $user['password_hash'])) {
         return null;
     }
+    // Technical accounts of API clients never sign in (D028), even if
+    // their stored value ever matched a password.
+    if ($user['role'] === ROLE_EXTERNAL_SYSTEM) {
+        return null;
+    }
 
     return ['id' => $user['id'], 'full_name' => $user['full_name'], 'role' => $user['role']];
 }

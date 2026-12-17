@@ -1182,3 +1182,76 @@ medications keeps the section about equipment, as agreed for the MVP.
   was made by the published MedAsset on 2026-12-17 (HTTP 200 with the
   agreed key; dashboard checked visually in production).
 - If PharmaFlow confirms `RAD`, add it to `PHARMAFLOW_DEPARTMENT_CODES`.
+
+## D028 — External fault reporting through the API (prepared)
+
+**Date:** 2026-12-17
+**Status:** Accepted by the developer. Data model, client authorization,
+idempotency and their tests implemented locally on `assignment-3`;
+the endpoint is NOT routed or published, and the formats of the
+external user are provisional until PharmaFlow confirms them.
+
+### Context
+
+Should have 2 (SPEC.md section 11.2): a fault reported in PharmaFlow
+creates a fault report and a work order in MedAsset. The critical rule
+"only Healthcare Professionals submit fault reports" refers to MedAsset
+users; a nurse of PharmaFlow is not a MedAsset user, and MedAsset cannot
+check what PharmaFlow declares about its users. A retried request must
+not create a second report.
+
+### Decision
+
+- **Rule extended:** in the web interface, only Healthcare Professionals
+  report faults (unchanged). Through the API, only an **authenticated
+  client with the `report_faults` permission** reports faults, on behalf
+  of a user of that client.
+- **Authorization by client:** the API key identifies the client
+  (`authenticated_api_client()`); `API_CLIENT_PERMISSIONS` gives each
+  client its permissions (`pharmaflow`: `read_equipment`,
+  `report_faults`). A valid key of a client without the permission gets
+  `403 forbidden`. The role declared in the request never grants
+  anything; it is recorded for traceability only.
+- **Technical account:** one MedAsset user per client
+  (`external.<client>`, role `external_system`), created on first use,
+  recorded as `reported_by_user_id`. It cannot sign in (stored value is
+  not a password hash, and sign-in and the session refuse the role), has
+  no permission in the web interface, and changes no existing user.
+- **Table `external_fault_reports`** (migration 002): client,
+  idempotency key, SHA-256 of the normalised request, declared external
+  user (id, name, role), declared department, reception time. One row
+  per external fault report; unique (client, idempotency key).
+- **Transaction** (reusing the helpers of the web form path): advisory
+  lock on (client, idempotency key), so requests with the same key wait
+  for each other even for different equipment; key already used: the
+  original result (same request) or a conflict (different request);
+  equipment locked (ARCHITECTURE.md section 5.1); department check;
+  pending check; account, report, "open" work order and external record;
+  commit.
+- **Original result on replay:** built from the records created at that
+  time (ids, submission time, the work order as created, "open"), so it
+  does not depend on later changes.
+- **Migration 002:** adds the role value and the table; no existing row
+  changes. `migrate_schema()` applies the missing migrations in order
+  (Assignment 2: 001 and 002; published Assignment 3: 002) in one
+  transaction.
+- **Reset:** the demonstration reset also backs up and empties
+  `external_fault_reports`; accounts, including technical accounts, are
+  kept.
+
+### Rationale
+
+Keeping `reported_by_user_id` mandatory with a technical account leaves
+every existing query and page unchanged. Authorizing by client keeps the
+trust where it can be verified (the key). The advisory lock on the key
+makes idempotency hold even for simultaneous requests for different
+equipment, which the equipment lock alone does not serialise.
+
+### Consequences
+
+- Production needs migration 002 (with the backup, rehearsal and
+  rollback procedure of DEPLOYMENT.md, adapted to 002) before the
+  endpoint is published.
+- Pending with PharmaFlow: formats of the user id and roles, which roles
+  may report, departments of its users, use of `Idempotency-Key` and
+  `equipment_code`.

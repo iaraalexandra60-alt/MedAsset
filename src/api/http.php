@@ -19,6 +19,7 @@ namespace MedAsset\Api;
 enum ApiError: string
 {
     case Unauthorized = 'unauthorized';
+    case Forbidden = 'forbidden';
     case HttpsRequired = 'https_required';
     case NotFound = 'not_found';
     case MethodNotAllowed = 'method_not_allowed';
@@ -32,7 +33,7 @@ enum ApiError: string
     {
         return match ($this) {
             self::Unauthorized => 401,
-            self::HttpsRequired => 403,
+            self::HttpsRequired, self::Forbidden => 403,
             self::NotFound, self::UnknownDepartment => 404,
             self::InvalidParameter, self::UnknownEquipmentType => 400,
             self::MethodNotAllowed => 405,
@@ -46,6 +47,7 @@ enum ApiError: string
         return match ($this) {
             self::Unauthorized => 'A valid X-API-Key header is required.',
             self::HttpsRequired => 'HTTPS is required.',
+            self::Forbidden => 'This client is not allowed to use this resource.',
             self::NotFound => 'The requested resource does not exist.',
             self::MethodNotAllowed => 'This HTTP method is not allowed for this resource.',
             self::InvalidParameter => 'A query parameter is missing, unknown or invalid.',

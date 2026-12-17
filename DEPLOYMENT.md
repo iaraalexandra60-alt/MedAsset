@@ -414,12 +414,14 @@ without the user name. **Any "NO", "missing" or unknown value: stop.**
 1. Local: `git status` clean on `assignment-3`, full suite passed on both
    PHP versions, and the commit to publish recorded (`git rev-parse
    --short HEAD`).
-2. Local: list of the 47 private files and their checksums (the file
+2. Local: list of the private files (47 for the Assignment 3
+   publication; 49 since D028, with `src/external_fault_reports.php` and
+   migration 002) and their checksums (the file
    `SHA256SUMS-a3.txt` contains no secret and is uploaded with them):
 
    ```bash
    git ls-files src views database/schema.sql database/migrations database/setup/schema_setup.php database/setup/demo_data.php database/setup/setup_production_database.php database/setup/migrations.php database/setup/migrate_database.php database/setup/add_demo_equipment.php database/setup/demo_activity.php database/setup/reset_production_demo_activity.php > ../deploy-a3-files.txt
-   wc -l < ../deploy-a3-files.txt          # expected: 47
+   wc -l < ../deploy-a3-files.txt          # expected: 49 (47 before D028)
    xargs sha256sum < ../deploy-a3-files.txt > ../SHA256SUMS-a3.txt
    sha256sum public/index.php public/api.php public/assets/app.css
    ```
@@ -1267,3 +1269,14 @@ PharmaFlow"; no simulated-data notice.
 Still pending: PharmaFlow's confirmation of the key fingerprints and of
 its own calls to `GET /api/v1/equipment`; clean-up of phase 8 (keep the
 backups until the Assignment is graded).
+
+### 2026-12-17 - Note for the next publication (migration 002, D028)
+
+Prepared locally, not executed: the new version needs migration 002 in
+production. `migrate_database.php` applies it to the published
+structure (`migration_001`); the release package has 49 private files.
+The phases of this guide (hide, backup, isolated restore and migration
+rehearsal, migrate, publish, verify, rollback) apply; the scripts must
+be adapted before use (`publish_a3.ps1` installs into a new folder
+`~/medasset_app_a3`, which already exists, and its checks after the
+migration were written for migration 001).

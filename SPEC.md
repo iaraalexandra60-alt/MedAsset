@@ -584,6 +584,12 @@ MT = Maintenance Technician.
 | Approve return to service (completed order awaiting approval) | No | Any CEM | No |
 | View the dashboard | No | Yes | No |
 
+Through the API (D028, prepared, not published), fault reports come
+only from an authenticated client with the `report_faults` permission
+(PharmaFlow), on behalf of a user of that client; the technical account
+of the client ("External system") has no permission in this matrix and
+cannot sign in.
+
 "Assigned only" means the technician recorded on that work order.
 Operations not listed as permitted are rejected by the server
 without modifying stored data.
@@ -708,7 +714,7 @@ with PharmaFlow on 2026-12-17.
 | Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Done on MedAsset's side: published 2026-12-17; checked with the production key (status, ICU infusion pumps, unknown department). PharmaFlow's own use not confirmed by PharmaFlow yet |
 | Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | Done: published 2026-12-17; real call to PharmaFlow with the agreed key (HTTP 200) and production dashboard checked visually by the developer |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
-| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |
+| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | In preparation (section 11.5, D028): data model, client authorization and idempotency implemented and tested locally; endpoint not routed; formats to confirm with PharmaFlow |
 
 Rules:
 - An infusion pump is available when it has no pending work order
@@ -784,3 +790,25 @@ Limitations:
   agreed meaning of "open".
 - When the configured PharmaFlow address is a local test server, the
   section says "Simulated PharmaFlow data, for testing only."
+
+### 11.5. External fault reporting (prepared, not published, D028)
+
+A fault reported in PharmaFlow creates a fault report and its "Open"
+work order in MedAsset, as the web form does (same equipment locking,
+same pending rule).
+
+- Only an API client with the `report_faults` permission may report
+  (today: PharmaFlow), identified by its API key. The user of the
+  client (id, name, role) is recorded as declared by the client, for
+  traceability; the declared role grants nothing. External users are not
+  MedAsset users.
+- The report is recorded as made by the client's technical account
+  (role "External system"), which cannot sign in and has no permission
+  in the web interface.
+- The equipment must belong to the declared department.
+- Each report carries an idempotency key. The same key with the same
+  request returns the original result, even if the equipment or the work
+  order changed since; the same key with another request is refused;
+  simultaneous requests with the same key create at most one report.
+- Not routed yet: the request format is provisional (API.md section 7)
+  until PharmaFlow confirms its user model.

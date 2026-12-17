@@ -1,11 +1,12 @@
 -- MedAsset database schema (current structure).
 --
 -- Tables: schema_migrations, departments, users, equipment,
--- fault_reports and work_orders.
--- Decisions: DECISIONS.md D012 and D022. Workflow rules: SPEC.md section 5.
+-- fault_reports, work_orders and external_fault_reports.
+-- Decisions: DECISIONS.md D012, D022 and D028. Workflow rules: SPEC.md section 5.
 --
 -- A database created from this file is already at the latest version.
--- A database in the Assignment 2 structure is converted with
+-- A database in the Assignment 2 structure, or in the Assignment 3
+-- structure before migration 002, is converted with
 -- database/setup/migrate_database.php (database/migrations/), which
 -- produces exactly this structure.
 --
@@ -29,6 +30,7 @@ CREATE TABLE schema_migrations (
 );
 
 INSERT INTO schema_migrations (version) VALUES ('001_departments_and_equipment_types');
+INSERT INTO schema_migrations (version) VALUES ('002_external_fault_reports');
 
 -- Departments: shared codes, also used by the integration with PharmaFlow
 -- (D021, D022). Reference data, not demonstration data.
@@ -62,10 +64,13 @@ CREATE TABLE users (
     CONSTRAINT users_username_not_blank CHECK (username ~ '[^[:space:]]'),
     CONSTRAINT users_full_name_not_blank CHECK (full_name ~ '[^[:space:]]'),
     CONSTRAINT users_password_hash_not_blank CHECK (password_hash ~ '[^[:space:]]'),
+    -- external_system: technical account of an API client (D028); it
+    -- never signs in and has no permission in the web interface.
     CONSTRAINT users_role_check CHECK (role IN (
         'healthcare_professional',
         'clinical_engineering_manager',
-        'maintenance_technician'
+        'maintenance_technician',
+        'external_system'
     ))
 );
 
@@ -200,3 +205,34 @@ CREATE TABLE work_orders (
 
 -- Supports the technician task list.
 CREATE INDEX work_orders_assigned_technician_id_idx ON work_orders (assigned_technician_id);
+
+-- External fault reports (D028, migration 002): for a fault report
+-- received through the API, the client, the idempotency key with the
+-- SHA-256 of the request, and the user of the external application who
+-- reported it, as declared by that application (traceability only; the
+-- permission comes from the client's API key).
+CREATE TABLE external_fault_reports (
+    fault_report_id bigint       NOT NULL,
+    client          varchar(40)  NOT NULL,
+    idempotency_key varchar(100) NOT NULL,
+    request_sha256  char(64)     NOT NULL,
+    reporter_id     varchar(100) NOT NULL,
+    reporter_name   varchar(100) NOT NULL,
+    reporter_role   varchar(40)  NOT NULL,
+    department_code varchar(10)  NOT NULL,
+    received_at     timestamptz  NOT NULL DEFAULT now(),
+
+    CONSTRAINT external_fault_reports_pkey PRIMARY KEY (fault_report_id),
+    CONSTRAINT external_fault_reports_fault_report_id_fkey FOREIGN KEY (fault_report_id)
+        REFERENCES fault_reports (id) ON DELETE RESTRICT,
+    CONSTRAINT external_fault_reports_department_code_fkey FOREIGN KEY (department_code)
+        REFERENCES departments (code) ON DELETE RESTRICT,
+    -- Idempotency: one fault report per key and client.
+    CONSTRAINT external_fault_reports_client_idempotency_key_key UNIQUE (client, idempotency_key),
+    CONSTRAINT external_fault_reports_client_format CHECK (client ~ '^[a-z][a-z0-9_]{0,39}$'),
+    CONSTRAINT external_fault_reports_idempotency_key_format CHECK (idempotency_key ~ '^[A-Za-z0-9._:-]{8,100}$'),
+    CONSTRAINT external_fault_reports_request_sha256_format CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT external_fault_reports_reporter_id_not_blank CHECK (reporter_id ~ '[^[:space:]]'),
+    CONSTRAINT external_fault_reports_reporter_name_not_blank CHECK (reporter_name ~ '[^[:space:]]'),
+    CONSTRAINT external_fault_reports_reporter_role_not_blank CHECK (reporter_role ~ '[^[:space:]]')
+);

@@ -2,7 +2,7 @@
 
 /*
  * Converts a MedAsset database in the Assignment 2 structure to the
- * current structure (migration 001, D022). Run from the project root
+ * current structure (migrations 001 and 002, D022 and D028). Run from the project root
  * (or, on the server, from the private application folder).
  *
  * Usage:
@@ -56,12 +56,14 @@ try {
         throw new RuntimeException('Effective connection identity differs from the configuration. No changes made.');
     }
     echo "Connected to the {$environment} database; schema {$schema}." . PHP_EOL;
-    echo 'Structure before: ' . schema_state($pdo, $schema) . '.' . PHP_EOL;
+    $before = schema_state($pdo, $schema);
+    echo 'Structure before: ' . $before . '.' . PHP_EOL;
+    $pending = $before === SCHEMA_STATE_ASSIGNMENT2 ? 'migrations 001 and 002' : 'migration 002';
 
     $result = migrate_schema($pdo, $schema, commit: !$dryRun);
     echo match ($result) {
-        'applied' => 'Migration 001 applied: departments, department codes and equipment types.',
-        'would_apply' => 'Dry run: migration 001 would apply successfully. Rolled back; no changes made.',
+        'applied' => "Applied {$pending} (D022, D028).",
+        'would_apply' => "Dry run: {$pending} would apply successfully. Rolled back; no changes made.",
         'already_current' => 'Already in the current structure. No changes made.',
     } . PHP_EOL;
     echo 'Structure after: ' . schema_state($pdo, $schema) . '.' . PHP_EOL;

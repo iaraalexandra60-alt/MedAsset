@@ -44,7 +44,9 @@ curl() {
   printf '%s' "${FAKE_CURL_CODE:-200}"
 }
 export -f curl
-[ "$(type -t curl)" = function ] || { echo 'error=fake curl not active' >&2; exit 98; }
+# Any other network tool is blocked inside the test.
+for tool in ssh scp sftp wget nc; do eval "$tool() { echo 'error=$tool blocked in the test' >&2; return 97; }"; export -f "$tool"; done
+for tool in curl ssh scp sftp wget nc; do [ "$(type -t "$tool")" = function ] || { echo "error=$tool not blocked" >&2; exit 98; }; done
 '@
 function Invoke-Fake([string]$Script, [string]$InputFile, [string]$InputText, [string]$CurlCode = '200') {
     # HOME is set INSIDE the script, and the script stops at once if it is

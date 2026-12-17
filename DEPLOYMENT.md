@@ -1072,3 +1072,21 @@ host, and ssh closed each forwarded connection. Fix: the script now
 reads the connection details from the production configuration on gnomo
 and explains tunnel errors. Nothing was changed on the server or in the
 database.
+
+### 2026-12-17 - Read-only connection check through the tunnel (developer)
+
+`deploy/production_readonly_check.ps1` (commit `6fb6048`), connection
+details read from the production configuration on gnomo. Results
+reported by the developer:
+
+| Check | Result |
+|---|---|
+| PostgreSQL server | 17.12 |
+| Read-only session | on |
+| Connected as the configured user | yes |
+| Rows | users 5, equipment 6, fault reports 10, work orders 10 (same as phase S) |
+| Tunnel closed afterwards | yes |
+
+Conclusion: the PostgreSQL 17 tools on the development computer reach
+the production database through gnomo (SSH forwarding is allowed).
+Nothing was changed.

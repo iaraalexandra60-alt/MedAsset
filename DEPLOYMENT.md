@@ -452,10 +452,15 @@ Local commands in this phase run in **PowerShell** (password prompts of
    the tools, the VPN and the local port, opens the SSH tunnel in a
    separate window (127.0.0.1:15432 -> database host:5432 via gnomo),
    runs `psql` with `default_transaction_read_only=on`, and closes the
-   tunnel. The first run asks the FEUP user, database host, name and
-   user (kept only in `%LOCALAPPDATA%\medasset-deploy\connection.json`,
-   never printed); passwords are typed only at the `ssh` and `psql`
-   prompts:
+   tunnel. It reads the database host, port, name and user from
+   `~/medasset_app/config/local.production.php` on gnomo over SSH (never
+   the password), compares them with the values saved before (prints
+   only match/differ) and keeps them in
+   `%LOCALAPPDATA%\medasset-deploy\connection.json`; nothing is printed.
+   Tunnel errors are written to a private log and explained in plain
+   words (forwarding not allowed, connection refused, unknown host,
+   timeout, SSH login refused). Passwords are typed only at the `ssh`
+   (twice: configuration read and tunnel) and `psql` prompts:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File deploy\production_readonly_check.ps1
@@ -1053,3 +1058,17 @@ Nothing was changed on the server or in the database.
 | `deploy/production_readonly_check.ps1 -PrerequisitesOnly` | psql 17, ssh client, gnomo resolves (VPN), port 15432 free: all yes. The production connection itself needs the developer's passwords and was not run by the agent |
 
 Nothing on gnomo or in the production database was changed.
+
+### 2026-12-17 - First run of the read-only connection check (developer)
+
+Result: prerequisites passed and the tunnel opened, but `psql` reported
+"server closed the connection unexpectedly". Diagnosis by the agent
+(values not displayed): the database host typed at the first run
+resolves to the same address as gnomo (and has the length of
+`gnomo.fe.up.pt`), where nothing listens on port 5432 (connection
+refused from the development computer; gnomo has no PostgreSQL server,
+only the 16.16 client tools). The tunnel therefore pointed to the wrong
+host, and ssh closed each forwarded connection. Fix: the script now
+reads the connection details from the production configuration on gnomo
+and explains tunnel errors. Nothing was changed on the server or in the
+database.

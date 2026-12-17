@@ -146,3 +146,64 @@ function Invoke-PgCtl([string]$Arguments, [string]$Output = 'NUL') {
     cmd /c "`"$P17\pg_ctl.exe`" $Arguments < NUL > `"$Output`" 2>&1"
     if ($LASTEXITCODE -ne 0) { throw "pg_ctl failed: $Arguments" }
 }
+
+# Runs a bash script on gnomo in ONE ssh session (FEUP password typed in
+# this window). The script travels base64-encoded inside the command, so
+# its stdin stays free: -InputFile or -InputText is sent there (never on a
+# command line). Its stdout goes to -OutputFile, or is returned as text.
+# Lines "key=value" written to stderr are returned in .info; other stderr
+# lines in .messages. -Program bash and -Environment run it locally
+# instead (only used by the tests of these scripts, with fictional data).
+function Invoke-GnomoScript($Settings, [string]$Script, [string]$InputFile, [string]$InputText,
+        [string]$OutputFile, [string]$Program = 'ssh', [hashtable]$Environment = @{}) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", '')))
+    $remote = "bash <(echo $encoded | base64 -d)"
+    $psi = New-Object Diagnostics.ProcessStartInfo $Program
+    $psi.Arguments = if ($Program -eq 'ssh') { "-o ConnectTimeout=15 $($Settings.feup_user)@$Gnomo `"$remote`"" } else { "-c `"$remote`"" }
+    foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = $Environment[$k] }
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($psi)
+    $errTask = $process.StandardError.ReadToEndAsync()
+    $outFile = $null
+    if ($OutputFile) { $outFile = [IO.File]::Create($OutputFile); $outTask = $process.StandardOutput.BaseStream.CopyToAsync($outFile) }
+    else { $outTask = $process.StandardOutput.ReadToEndAsync() }
+    try {
+        if ($InputFile) { $in = [IO.File]::OpenRead($InputFile); try { $in.CopyTo($process.StandardInput.BaseStream) } finally { $in.Close() } }
+        elseif ($InputText) { $bytes = [Text.Encoding]::ASCII.GetBytes($InputText); $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length) }
+    } catch [IO.IOException] { } # the remote side stopped reading: its exit code tells why
+    finally { try { $process.StandardInput.Close() } catch [IO.IOException] { } }
+    $outTask.Wait()
+    if ($outFile) { $outFile.Close() }
+    $process.WaitForExit()
+    $info = [ordered]@{}; $messages = @()
+    foreach ($line in ($errTask.Result -split "`n")) {
+        $line = $line.TrimEnd("`r")
+        if ($line -match '^([a-z_]+)=(.*)$') { $info[$Matches[1]] = $Matches[2].Trim() } elseif ($line.Trim()) { $messages += $line }
+    }
+    return @{ exit = $process.ExitCode; info = $info; messages = $messages; stdout = $(if ($OutputFile) { $null } else { $outTask.Result }) }
+}
+
+function Get-LatestManifest {
+    $file = Get-ChildItem $BackupDir -Filter 'a2-db-*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    if (-not $file) { return $null }
+    $m = Get-Content $file.FullName -Raw | ConvertFrom-Json
+    $m | Add-Member -NotePropertyName manifest_path -NotePropertyValue $file.FullName -Force
+    return $m
+}
+
+# Asks a value once and keeps it in connection.json (not secret).
+function Get-SavedValue($Settings, [string]$Name, [string]$Question) {
+    if (-not $Settings.$Name) {
+        $value = Read-Host $Question
+        if (-not ($value -match '^[A-Za-z0-9._-]+$')) { throw "Invalid value for $Name." }
+        $Settings | Add-Member -NotePropertyName $Name -NotePropertyValue $value -Force
+        $Settings | ConvertTo-Json | Set-Content -Encoding UTF8 $SettingsFile
+    }
+    return $Settings.$Name
+}
+
+function Write-RemoteResult($Result) {
+    foreach ($line in $Result.messages) { "  server: $line" }
+    foreach ($k in $Result.info.Keys) { "  $k = $($Result.info[$k])" }
+}

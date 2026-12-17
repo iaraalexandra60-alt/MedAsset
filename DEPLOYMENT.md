@@ -1125,3 +1125,24 @@ reported by the developer:
 Conclusion: the PostgreSQL 17 tools on the development computer reach
 the production database through gnomo (SSH forwarding is allowed).
 Nothing was changed.
+
+### 2026-12-17 - Backup and restore rehearsal with production data (developer)
+
+`deploy/production_backup.ps1` then `deploy/restore_rehearsal.ps1`
+(commit `1822355`), both reported **PASSED** by the developer. Evidence
+without data: `MedAsset_entrega\test-evidence\2026-12-17_assignment3-restore-rehearsal\`
+(`backup-20261217T024951Z.txt`, `rehearsal-a2-db-20261217T024951Z.txt`).
+
+| Check | Result |
+|---|---|
+| Dump | Taken 2026-12-17 02:49:51 UTC from PostgreSQL 17.12 with `pg_dump` 17.12; data unchanged during the dump; SHA-256 recorded; second copy on gnomo with the same SHA-256 |
+| Code backup | Full copy on gnomo (58 entries); local copy without `medasset_app/config` (54 entries) |
+| Rows | users 5, equipment 6, fault reports 10, work orders 10 |
+| Isolated restore (PostgreSQL 17.12, non-superuser role) | Complete, one transaction; fingerprints of every table equal to production |
+| Pre-check and migration dry run | Compatible; nothing kept |
+| Migration | Applied; structure equal to `database/schema.sql`; users, fault reports, work orders, equipment identity and departments unchanged; second run changes nothing |
+| Rollback rehearsal | Migrated schema renamed and dump restored; data and Assignment 2 structure back; migrated schema kept aside |
+| Clean-up | Temporary instance stopped and deleted |
+
+This backup is a rehearsal: the application was online. The backup is
+repeated with the application hidden before the real migration.

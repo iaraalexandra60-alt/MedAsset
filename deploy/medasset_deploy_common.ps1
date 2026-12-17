@@ -1,0 +1,148 @@
+# MedAsset - shared functions of the deployment scripts (DEPLOYMENT.md,
+# phase 2). Dot-sourced by production_backup.ps1 and restore_rehearsal.ps1.
+# No credentials here: passwords are typed only at the ssh prompts and
+# once (hidden) for the database; connection details stay in
+# %LOCALAPPDATA%\medasset-deploy\connection.json and are never printed.
+
+$P17 = Join-Path $env:LOCALAPPDATA 'pgsql17\pgsql\bin'
+$DeployDir = Join-Path $env:LOCALAPPDATA 'medasset-deploy'
+$SettingsFile = Join-Path $DeployDir 'connection.json'
+$BackupDir = Join-Path $env:LOCALAPPDATA 'medasset-backups'
+$Gnomo = 'gnomo.fe.up.pt'
+$TunnelPort = 15432
+$RehearsalPort = 5433
+
+function Test-PortListening([int]$Port) {
+    return [bool](Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+}
+
+function Assert-PrivateFolder([string]$Path) {
+    if ($Path -match 'OneDrive' -or $Path -like "$((Get-Location).Path)*") { throw "Folder $Path is inside OneDrive or the repository. Stop." }
+}
+
+function Get-SavedSettings {
+    if (-not (Test-Path $SettingsFile)) { throw 'No saved connection details: run deploy\production_readonly_check.ps1 first. Nothing was done.' }
+    $s = Get-Content $SettingsFile -Raw | ConvertFrom-Json
+    foreach ($field in 'feup_user', 'db_host', 'db_name', 'db_user') {
+        if (-not ("$($s.$field)" -match '^[A-Za-z0-9._-]+$')) { throw "Saved connection details incomplete ($field). Run deploy\production_readonly_check.ps1 again. Nothing was done." }
+    }
+    if (-not $s.db_port) { $s | Add-Member -NotePropertyName db_port -NotePropertyValue 5432 }
+    return $s
+}
+
+# Plain-words reason from a private ssh log (the log is never printed).
+function Get-TunnelProblem([string]$Log) {
+    if (-not (Test-Path $Log)) { return $null }
+    $text = Get-Content $Log -Raw
+    if (-not $text) { return $null }
+    switch -Regex ($text) {
+        'administratively prohibited' { return 'gnomo does not allow SSH port forwarding for this account.' }
+        'Connection refused' { return 'From gnomo, the database host refused the connection on the configured port.' }
+        'Name or service not known|Temporary failure in name resolution|Could not resolve' { return 'gnomo could not resolve the database host name.' }
+        'timed out' { return 'From gnomo, the connection to the database host timed out.' }
+        'Permission denied' { return 'The SSH login was refused (FEUP password).' }
+        'open failed' { return 'gnomo could not open the forwarded connection.' }
+    }
+    return 'The SSH tunnel reported an error of another kind.'
+}
+
+# Opens the tunnel in its own window (FEUP password typed there) and waits
+# until the local port listens.
+function Start-MedAssetTunnel($Settings, [string]$Log) {
+    if (Test-PortListening $TunnelPort) { throw "Local port $TunnelPort is already in use. Nothing was done." }
+    Remove-Item $Log -ErrorAction SilentlyContinue
+    'Opening the SSH tunnel in a new window. Type your FEUP password THERE.'
+    $tunnel = Start-Process -FilePath ssh -PassThru -ArgumentList @(
+        '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=15',
+        '-E', "`"$Log`"",
+        '-L', "127.0.0.1:${TunnelPort}:$($Settings.db_host):$($Settings.db_port)",
+        "$($Settings.feup_user)@$Gnomo")
+    $deadline = (Get-Date).AddMinutes(2)
+    while (-not (Test-PortListening $TunnelPort)) {
+        if ($tunnel.HasExited) { throw ('The SSH tunnel closed. ' + (Get-TunnelProblem $Log)) }
+        if ((Get-Date) -gt $deadline) { Stop-Process -Id $tunnel.Id -ErrorAction SilentlyContinue; throw 'The SSH tunnel did not open within 2 minutes.' }
+        Start-Sleep -Seconds 1
+    }
+    'Tunnel open on 127.0.0.1:' + $TunnelPort + ' (local only).'
+    return $tunnel
+}
+
+function Stop-MedAssetTunnel($Tunnel, [string]$Log) {
+    if ($Tunnel -and -not $Tunnel.HasExited) { Stop-Process -Id $Tunnel.Id -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+    Remove-Item $Log -ErrorAction SilentlyContinue
+    'Tunnel closed: ' + $(if (Test-PortListening $TunnelPort) { 'NO' } else { 'yes' })
+}
+
+# Runs SQL with psql 17 and returns the output lines (fields separated by
+# "|"). -ReadOnly makes the whole session read-only on the server side.
+function Invoke-Psql([int]$Port, [string]$User, [string]$Database, [string]$Sql, [switch]$ReadOnly) {
+    $previous = $env:PGOPTIONS
+    if ($ReadOnly) { $env:PGOPTIONS = '-c default_transaction_read_only=on' }
+    $env:PGCONNECT_TIMEOUT = '15'
+    try {
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $out = $Sql | & "$P17\psql.exe" -h 127.0.0.1 -p $Port -U $User -d $Database -w -X -q -At -F '|' -v ON_ERROR_STOP=1 2>&1
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $eap
+        if ($code -ne 0) {
+            # The message may contain the user or database name: show only
+            # the PostgreSQL error class.
+            $first = ($out | Select-Object -First 1) -replace '"[^"]*"', '"..."'
+            throw "psql failed: $first"
+        }
+        return @($out | ForEach-Object { "$_" })
+    } finally {
+        $env:PGOPTIONS = $previous
+        Remove-Item Env:PGCONNECT_TIMEOUT -ErrorAction SilentlyContinue
+    }
+}
+
+# SQL giving "name|rows|md5" per data set: a fingerprint of all rows,
+# without showing them. Assignment 2 structure (department text) or, with
+# -Migrated, the migrated structure (department code + departments). The
+# sets users, fault_reports, work_orders, equipment_core and
+# equipment_departments must be equal before and after the migration.
+function Get-FingerprintSql([string]$Schema = 'medasset', [switch]$Migrated) {
+    $q = '"' + $Schema + '"'
+    $full = { param($t) "SELECT '$t', count(*), md5(coalesce(string_agg(t::text, E'\n' ORDER BY t.id), '')) FROM $q.$t t" }
+    $parts = @(
+        (& $full 'users'), (& $full 'fault_reports'), (& $full 'work_orders'),
+        "SELECT 'equipment_core', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, t.code, t.name, t.location), E'\n' ORDER BY t.id), '')) FROM $q.equipment t"
+    )
+    if ($Migrated) {
+        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', e.id, d.name), E'\n' ORDER BY e.id), '')) FROM $q.equipment e JOIN $q.departments d ON d.code = e.department_code"
+    } else {
+        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, btrim(t.department)), E'\n' ORDER BY t.id), '')) FROM $q.equipment t"
+        $parts += (& $full 'equipment')
+    }
+    return ($parts -join "`nUNION ALL ") + ';'
+}
+
+function ConvertTo-Fingerprints([string[]]$Lines) {
+    $result = [ordered]@{}
+    foreach ($line in $Lines) {
+        $name, $rows, $md5 = $line -split '\|'
+        $result[$name] = [ordered]@{ rows = [int]$rows; md5 = $md5 }
+    }
+    return $result
+}
+
+# Compares the data sets present in both; returns the names that differ.
+function Compare-Fingerprints($Expected, $Actual, [string[]]$Names) {
+    $differ = @()
+    foreach ($n in $Names) {
+        $e = $Expected.$n; $a = $Actual[$n]
+        if (-not $e -or -not $a -or [int]$e.rows -ne [int]$a.rows -or "$($e.md5)" -ne "$($a.md5)") { $differ += $n }
+    }
+    return $differ
+}
+
+function Get-Sha256([string]$Path) { return (Get-FileHash $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+
+# Starts/stops a local PostgreSQL 17 instance (127.0.0.1 only). Through
+# cmd with every handle redirected, so PowerShell does not wait for it.
+function Invoke-PgCtl([string]$Arguments, [string]$Output = 'NUL') {
+    cmd /c "`"$P17\pg_ctl.exe`" $Arguments < NUL > `"$Output`" 2>&1"
+    if ($LASTEXITCODE -ne 0) { throw "pg_ctl failed: $Arguments" }
+}

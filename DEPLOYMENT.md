@@ -473,6 +473,41 @@ Local commands in this phase run in **PowerShell** (password prompts of
    <user>@gnomo.fe.up.pt`, in its own window) is used by the backup and
    restore commands below; `$P17` is
    `"$env:LOCALAPPDATA\pgsql17\pgsql\bin"`.
+**Automated (2026-12-17).** Steps 4 to 6 are done by one script, and
+step 7 by another; the manual commands below document what they do.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\production_backup.ps1     # steps 4-6, needs the passwords
+powershell -ExecutionPolicy Bypass -File deploy\restore_rehearsal.ps1    # step 7, local only, no password
+```
+
+- `production_backup.ps1`: read-only session through the tunnel;
+  fingerprints of every table (rows and md5 of all rows, no data shown)
+  before and after `pg_dump` (must be equal); archive check; one SSH
+  session that stores a second copy of the dump on gnomo (SHA-256
+  checked there), makes the full code backup on gnomo, and downloads a
+  local code copy **without** `medasset_app/config`; a manifest with
+  hashes and fingerprints. Files in `%LOCALAPPDATA%\medasset-backups`
+  and `~/medasset_backups` (700/600).
+- `restore_rehearsal.ps1`: temporary PostgreSQL 17 on `127.0.0.1:5433`;
+  full restore by a non-superuser role with the production role's name;
+  fingerprints equal to production; pre-check; migration dry run and
+  real run (users, fault reports, work orders, equipment identity and
+  departments unchanged; second run changes nothing); rollback rehearsal
+  (rename the migrated schema, restore the dump, data equal to production
+  again); instance deleted. Report without data in
+  `MedAsset_entrega\test-evidence\<date>_assignment3-restore-rehearsal`.
+  `deploy/rehearsal_migrate.php` refuses anything but that local
+  instance.
+- Tested on 2026-12-17 with a **fictional** Assignment 2 database
+  (rehearsal PASSED; with one fingerprint altered it FAILED as expected;
+  the remote part of the backup and the binary transfer tested with a
+  fictional home folder and `bash` in place of `ssh`).
+- The application stays online until phase 3, so data can change after
+  this backup. **Run `production_backup.ps1` again inside the
+  maintenance window** (after hiding the application, phase 3 step 1)
+  and use that dump for the migration and any rollback.
+
 4. **Code backup on the server** (SSH session):
 
    ```

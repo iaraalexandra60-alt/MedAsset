@@ -329,8 +329,8 @@ Key rules for every phase:
 
 ### Phase S - Server checks (read-only)
 
-Goal: confirm, before any change, that the server can make and restore
-a backup and that migration 001 can convert the production data. Nothing
+Goal: confirm, before any change, which backup tools the server has
+and that migration 001 can convert the production data. Nothing
 is changed except a temporary copy of the check script in the home
 folder, removed at the end.
 
@@ -359,7 +359,7 @@ folder, removed at the end.
 |---|---|---|
 | `sha256sum` | The uploaded script is the reviewed one | Same hash as the local file |
 | `php -v`, `php -m` | The command-line PHP can run the scripts and reach PostgreSQL | 8.3.x; `pdo_pgsql` |
-| `pg_dump`, `pg_restore`, `psql` | Backup tools exist and support the server version | Version 17 or later (server 17.12). Missing or older: **stop** |
+| `pg_dump`, `pg_restore`, `psql` | Backup tools exist and support the server version | Version 17 or later (server 17.12). Older or missing: the backup is made with PostgreSQL 17 tools on the development computer (phase 2) |
 | `curl --version` | `curl -H @file` (phase 6) needs 7.55 or later | 7.55 or later |
 | `df -h`, `du -sh` | Space for the backups and the second private folder | Free space well above the size of both folders plus the schema size |
 | `umask` | New files private by default | `0077` or `0022` (the procedure sets modes explicitly) |
@@ -418,8 +418,55 @@ Two keys, one per direction (API.md section 1):
 
 ### Phase 2 - Backup and restore check
 
-1. Code and public files of the deployed version (kept until the end of
-   the Assignment):
+**Why the backup is made from the development computer.** Phase S
+(2026-12-17) found PostgreSQL 17.12 on the database server but only
+`pg_dump`, `pg_restore` and `psql` 16.16 on gnomo, which cannot dump a
+newer server. Nothing is installed on gnomo. Instead, PostgreSQL 17
+client tools run on the development computer and reach the database
+through an **SSH tunnel** via gnomo, so the database sees the same
+origin as the application. The same tools make the backup, the
+mandatory isolated restore, and the rollback restore into production.
+
+Local commands in this phase run in **PowerShell** (password prompts of
+`psql` and `pg_dump` do not work reliably in Git Bash). Local folders are
+**outside OneDrive and the repository**:
+
+| Local folder | Contents |
+|---|---|
+| `%LOCALAPPDATA%\pgsql17` | PostgreSQL 17 binaries (zip, no installer, no administrator rights) |
+| `%LOCALAPPDATA%\medasset-backups` | The production dump (private; contains the demonstration password hashes) |
+| `%LOCALAPPDATA%\medasset-pg17-rehearsal` | Temporary PostgreSQL 17 instance for the restore and migration rehearsal |
+
+1. **Local tools.** Download the PostgreSQL **17.x** "binaries" zip for
+   Windows x86-64 from the official EDB page
+   (`https://www.enterprisedb.com/download-postgresql-binaries`), extract
+   it to `%LOCALAPPDATA%\pgsql17` and check:
+
+   ```powershell
+   $P17 = "$env:LOCALAPPDATA\pgsql17\pgsql\bin"
+   & "$P17\pg_dump.exe" --version; & "$P17\pg_restore.exe" --version; & "$P17\psql.exe" --version
+   ```
+
+   Expected: `17.x` for the three tools.
+2. **Tunnel** (local, a second PowerShell window, kept open). The database
+   host, name and user are those of `config/local.production.php`; read
+   them in the SSH session if needed, without sending them to anyone:
+
+   ```powershell
+   ssh -N -L 127.0.0.1:15432:<database host>:5432 <user>@gnomo.fe.up.pt
+   ```
+
+   Port `15432` on the development computer now leads to the database.
+   It listens only on `127.0.0.1`. Close the window (Ctrl+C) when done.
+3. **Connection check (read-only):**
+
+   ```powershell
+   & "$P17\psql.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W -c "SHOW server_version" -c "SELECT count(*) FROM medasset.equipment"
+   ```
+
+   Expected: `17.12` and the equipment count of phase S (6). The
+   password is typed at the prompt, never in the command.
+4. **Code backup on the server** (SSH session):
 
    ```
    mkdir -m 700 -p ~/medasset_backups
@@ -428,59 +475,52 @@ Two keys, one per direction (API.md section 1):
    tar -tzf ~/medasset_backups/a2-code-*.tar.gz | wc -l
    ```
 
-2. Database: check that `pg_dump` and `pg_restore` exist and are version
-   17 or later (the server is PostgreSQL 17.12):
+5. **Row counts before the backup** (read-only, through the tunnel):
 
-   ```
-   pg_dump --version; pg_restore --version
-   ```
-
-   **If they are missing or older, stop:** no migration without a
-   restorable backup. Another backup method must then be prepared and
-   tested first.
-3. Row counts before the backup (read-only, no value printed but
-   counts):
-
-   ```
-   cd ~/medasset_app && php -r '$c=(require "config/local.production.php")["db"]; $p=new PDO("pgsql:host={$c["host"]};port={$c["port"]};dbname={$c["name"]}",$c["user"],$c["password"]); foreach(["users","equipment","fault_reports","work_orders"] as $t) echo $t," ",$p->query("SELECT count(*) FROM medasset.$t")->fetchColumn(),PHP_EOL;'
+   ```powershell
+   & "$P17\psql.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W -c "SELECT (SELECT count(*) FROM medasset.users) AS users, (SELECT count(*) FROM medasset.equipment) AS equipment, (SELECT count(*) FROM medasset.fault_reports) AS fault_reports, (SELECT count(*) FROM medasset.work_orders) AS work_orders"
    ```
 
-4. Dump only the `medasset` schema. Replace the `<...>` with the values of
-   `config/local.production.php`; the password is typed at the prompt
-   (`-W`), never in the command:
+   Phase S reported 5, 6, 10 and 10.
+6. **Database backup** (custom format, only the `medasset` schema):
 
-   ```
-   F=~/medasset_backups/a2-db-$(date -u +%Y%m%dT%H%MZ).dump
-   pg_dump -h <database host> -p 5432 -U <database user> -d <database name> -n medasset -Fc -W -f "$F" && chmod 600 "$F" && sha256sum "$F"
-   ```
-
-5. Quick check on the server: the archive lists the schema, the four
-   tables and the same row counts as step 3:
-
-   ```
-   pg_restore -l "$F" | grep -E 'SCHEMA|TABLE '
-   pg_restore --data-only -f - "$F" | awk '/^COPY /{t=$2;n=0;next} /^\\\.$/{print t, n; t=""; next} t!=""{n++}'
+   ```powershell
+   $B = "$env:LOCALAPPDATA\medasset-backups"; New-Item -ItemType Directory -Force $B | Out-Null
+   $F = "$B\a2-db-$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmZ')).dump"
+   & "$P17\pg_dump.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W -n medasset -Fc -f $F
+   Get-FileHash $F -Algorithm SHA256
+   & "$P17\pg_restore.exe" -l $F | Select-String 'SCHEMA|TABLE '
    ```
 
-6. **Mandatory: full restore in an isolated environment.** No migration
-   of production until this step passes. The isolated environment is a
-   temporary database on the development computer (PostgreSQL 18.7,
-   which restores dumps of PostgreSQL 17), never `medasset_dev` or
-   `medasset_test`:
-   - copy the dump with `scp` into a folder **outside OneDrive and the
-     repository** (for example `%LOCALAPPDATA%\medasset-restore-check`),
-     and check its SHA-256 against the server;
-   - `createdb medasset_restore_check`, then
-     `pg_restore --no-owner --no-privileges -d medasset_restore_check <dump>`:
-     no error;
-   - compare the row counts of the four tables with step 3;
-   - rehearse migration 001 on the restored copy (dry run, then real),
-     with a local script prepared before this phase, and check the
-     counts again;
-   - drop `medasset_restore_check` and delete the dump copy and its
-     folder; record the results (no data) in the execution record.
+   Expected: the schema `medasset` and the four tables (definitions and
+   `TABLE DATA`). Keep a second copy on the server: copy the dump with
+   FileZilla to `~/medasset_backups/`, then `chmod 600` it and compare
+   `sha256sum` with the local hash.
+7. **Mandatory: full restore and migration rehearsal in an isolated
+   PostgreSQL 17** (the same version as production). No production
+   migration until every item passes. A temporary local instance, not
+   a Windows service, only on `127.0.0.1:5433`, deleted afterwards:
 
-   If any step fails: stop, the production migration does not start.
+   ```powershell
+   $R = "$env:LOCALAPPDATA\medasset-pg17-rehearsal"
+   & "$P17\initdb.exe" -D $R -U postgres -A trust -E UTF8 --no-locale
+   & "$P17\pg_ctl.exe" -D $R -o "-p 5433 -c listen_addresses=127.0.0.1" -l "$R\server.log" start
+   & "$P17\createdb.exe" -h 127.0.0.1 -p 5433 -U postgres medasset_restore_check
+   & "$P17\pg_restore.exe" -h 127.0.0.1 -p 5433 -U postgres -d medasset_restore_check --no-owner --no-privileges --exit-on-error --single-transaction $F
+   ```
+
+   Then, against `medasset_restore_check` (script and exact commands
+   prepared for this step, not run against production):
+   - a. the row counts equal those of step 5;
+   - b. `feup_a3_precheck.php` gives `Migration 001 compatible: yes`;
+   - c. migration 001 dry run, then real: success, same counts,
+     structure `assignment3`;
+   - d. **rollback rehearsal**: `ALTER SCHEMA medasset RENAME TO
+     medasset_failed_a3`, restore the dump again as above, and the
+     counts and structure are those before the migration (step a).
+
+   Afterwards: `& "$P17\pg_ctl.exe" -D $R stop`, delete `$R`, and record the
+   results (no data) in the execution record. Any failure: stop.
 
 ### Phase 3 - Maintenance window and migration
 
@@ -620,22 +660,40 @@ Choose by the phase reached. Each needs the developer's decision.
 | Migration failed | It runs in one transaction: nothing was kept. Same as the row above |
 | After the migration (problem in phases 4 to 6) | Prefer a fix in the new version. If the old version must come back: hide the application (move `index.php` away), restore the database from the phase 2 dump, then the code as in the first row |
 
-Database restore (only with the dump verified in phase 2; it replaces
-the `medasset` schema and nothing else):
+Database restore into production (only with the dump verified in
+phase 2 and the rollback rehearsal of phase 2 step 7d passed). The
+application stays hidden. Local PowerShell, tunnel of phase 2 step 2
+open, PostgreSQL 17 tools:
 
-```
-pg_restore -h <database host> -p 5432 -U <database user> -d <database name> --clean --if-exists -n medasset -W "$F"
-```
+1. Keep the migrated schema for analysis instead of deleting it (needs
+   no other change and is undone by renaming it back):
 
-Then repeat the counts of phase 2 step 3 with `~/medasset_app`: they
-must equal the counts before the migration.
+   ```powershell
+   & "$P17\psql.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W -c "ALTER SCHEMA medasset RENAME TO medasset_failed_a3"
+   ```
+
+2. Restore the Assignment 2 schema from the dump, in one transaction
+   (it recreates the schema `medasset` owned by the configured user,
+   with the same rights):
+
+   ```powershell
+   & "$P17\pg_restore.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W --exit-on-error --single-transaction $F
+   ```
+
+3. Repeat the counts of phase 2 step 5: they must equal the counts
+   before the migration. Then the code rollback (first row of the table
+   above).
+4. `medasset_failed_a3` is removed later, only by a separate decision.
 
 ### Phase 8 - Clean-up
 
 After the tests pass and PharmaFlow confirms:
 - `rm -r ~/.medasset-keys` (the keys are in the configuration);
-- keep `~/medasset_backups` (mode 700) until the Assignment is graded,
-  then delete it; it contains the database dump;
+- keep `~/medasset_backups` (mode 700) and the local
+  `%LOCALAPPDATA%\medasset-backups` until the Assignment is graded, then
+  delete both; they contain the database dump;
+- the PostgreSQL 17 binaries in `%LOCALAPPDATA%\pgsql17` can be deleted
+  after that too (they were never installed as a service);
 - remove the old private folder `~/medasset_app` only by a separate
   decision (it is the code rollback);
 - remove `config/local.production.php.bak-d019` (pending since
@@ -958,3 +1016,25 @@ personal pages service. The publication was not changed.
 Pending clean-up: `config/local.production.php.bak-d019` (contains the
 database password, mode 600) can be removed now that the application
 works.
+
+### 2026-12-17 - Phase S, server checks (executed by the developer, read-only)
+
+Source: commit `19f5368`; pre-check script uploaded to the home folder
+and removed afterwards. Results reported by the developer.
+
+| Check | Result |
+|---|---|
+| PHP (command line) / `pdo_pgsql` | 8.3.6 / available |
+| PostgreSQL server | 17.12 |
+| `pg_dump`, `pg_restore`, `psql` on gnomo | **16.16** (only `/usr/lib/postgresql/16/bin`): cannot dump the 17.12 server. Decision: PostgreSQL 17 tools on the development computer through an SSH tunnel (phase 2) |
+| `curl` | 8.5.0 |
+| Free space | 478 GB |
+| `umask` | 0022 |
+| Schema owned by the configured user / can create in it | yes / yes |
+| Structure | `assignment2` |
+| Rows | users 5, equipment 6, fault reports 10, work orders 10 |
+| Schema size | 192 KiB |
+| Values migration 001 cannot convert | none (departments and equipment names) |
+| Migration 001 compatible | yes |
+
+Nothing was changed on the server or in the database.

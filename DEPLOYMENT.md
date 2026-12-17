@@ -1214,3 +1214,14 @@ PharmaFlow privately. PharmaFlow has not confirmed the fingerprints yet
 (the developer decided to continue; `publish_a3.ps1 -Step verify` will
 show whether both keys work). Publication authorized by the developer,
 starting with steps 3 to 5 only.
+
+### 2026-12-17 - Preparation of the migration (developer)
+
+`deploy/prepare_migration.ps1`: application hidden (sign-in page no
+longer served), new backup `20261217T032035Z` taken with the application
+hidden (users 5, equipment 6, fault reports 10, work orders 10; server
+copy of the dump with the same SHA-256), restore, migration and rollback
+rehearsal of that backup **PASSED** (evidence
+`rehearsal-a2-db-20261217T032035Z.txt`). The application stays hidden.
+Real migration authorized by the developer afterwards; publication not
+yet.

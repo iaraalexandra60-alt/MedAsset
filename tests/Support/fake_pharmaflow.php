@@ -18,7 +18,8 @@
  *
  * Every request is recorded with its method, path, query and whether the
  * X-API-Key header was present and correct (never the header value).
- * A request without the correct key gets 401, like the real API.
+ * Like the real API, a request without the correct key gets 401 and a
+ * request without the "type" parameter gets 400.
  */
 
 declare(strict_types=1);
@@ -46,6 +47,14 @@ if (!is_string($givenKey) || $expectedKey === '' || !hash_equals($expectedKey, $
     http_response_code(401);
     header('Content-Type: application/json; charset=utf-8');
     echo '{"error":{"code":"unauthorized","message":"A valid X-API-Key header is required."}}';
+    return true;
+}
+
+// Like the real API: the "type" parameter is required.
+if (!isset($_GET['type'])) {
+    http_response_code(400);
+    header('Content-Type: application/json; charset=utf-8');
+    echo '{"error":{"code":"validation_failed","message":"The type parameter is required."}}';
     return true;
 }
 

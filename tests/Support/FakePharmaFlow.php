@@ -55,24 +55,47 @@ final class FakePharmaFlow
     }
 
     /**
-     * Answers 200 with a valid body for these open orders by department.
+     * Answers 200 with a valid body for these orders by department code:
+     * an integer (open orders, none urgent) or [open, urgent].
      *
-     * @param array<string, int> $openOrders
+     * @param array<string, int|array{0: int, 1: int}> $orders
      */
-    public function respondWithDemand(array $openOrders, string $type = 'infusion_pump'): void
+    public function respondWithDemand(array $orders, string $type = 'infusion_pump'): void
     {
-        $this->respond(200, self::demandBody($openOrders, $type));
+        $this->respond(200, self::demandBody($orders, $type));
     }
 
-    /** @param array<string, mixed> $openOrders */
-    public static function demandBody(array $openOrders, string $type = 'infusion_pump'): string
+    /**
+     * Body in the agreed format (API.md section 5), with the fields that
+     * MedAsset does not use too ("name", "medications", ...). The values
+     * are not checked, so tests can also build invalid bodies.
+     * "total_open_orders" is the sum of the integer open_orders values.
+     *
+     * @param array<string, mixed> $orders
+     */
+    public static function demandBody(array $orders, string $type = 'infusion_pump'): string
     {
         $departments = [];
-        foreach ($openOrders as $code => $count) {
-            $departments[] = ['department' => $code, 'open_orders' => $count];
+        $total = 0;
+        foreach ($orders as $code => $count) {
+            [$open, $urgent] = is_array($count) ? $count : [$count, 0];
+            $total += is_int($open) ? $open : 0;
+            $departments[] = [
+                'code' => $code,
+                'name' => "Fictional {$code}",
+                'open_orders' => $open,
+                'urgent_orders' => $urgent,
+                'medications' => [['name' => 'Fictional medication', 'quantity_pending' => 1]],
+            ];
         }
 
-        return json_encode(['type' => $type, 'departments' => $departments], JSON_THROW_ON_ERROR);
+        return json_encode([
+            'type' => $type,
+            'counted_statuses' => ['submitted', 'in_preparation', 'partially_sent'],
+            'departments' => $departments,
+            'total_open_orders' => $total,
+            'generated_at' => '2026-12-17T10:00:00+00:00',
+        ], JSON_THROW_ON_ERROR);
     }
 
     /** @return list<array{method: string, path: string, query: array<string, mixed>, key_present: bool, key_valid: bool}> */

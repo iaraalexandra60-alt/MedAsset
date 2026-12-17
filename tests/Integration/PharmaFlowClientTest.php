@@ -23,8 +23,6 @@ use const MedAsset\Integration\PHARMAFLOW_MAX_RESPONSE_BYTES;
  */
 final class PharmaFlowClientTest extends TestCase
 {
-    private const DEPARTMENTS = ['CARD', 'ED', 'ICU', 'ONC', 'RAD'];
-
     private static FakePharmaFlow $pharmaFlow;
 
     /** What the last fetch() wrote to the private log. */
@@ -48,13 +46,13 @@ final class PharmaFlowClientTest extends TestCase
     /**
      * Fetches the demand; the private log of the call is kept in $logged.
      *
-     * @return array<string, int>|PharmaFlowFailure
+     * @return array<string, array{open_orders: int, urgent_orders: int}>|PharmaFlowFailure
      */
     private function fetch(PharmaFlowSettings|PharmaFlowFailure|null $settings = null): array|PharmaFlowFailure
     {
         $log = new ErrorLogCapture();
         try {
-            return fetch_equipment_demand($settings ?? $this->settings(), 'infusion_pump', self::DEPARTMENTS);
+            return fetch_equipment_demand($settings ?? $this->settings(), 'infusion_pump');
         } finally {
             $this->logged = $log->stop();
         }
@@ -62,15 +60,20 @@ final class PharmaFlowClientTest extends TestCase
 
     public function testValidResponseForSeveralDepartmentsInOneRequest(): void
     {
-        self::$pharmaFlow->respondWithDemand(['ICU' => 3, 'CARD' => 0, 'ED' => 1]);
+        self::$pharmaFlow->respondWithDemand(['ICU' => [3, 1], 'ED' => 1]);
 
-        $this->assertSame(['ICU' => 3, 'CARD' => 0, 'ED' => 1], $this->fetch());
+        $this->assertSame([
+            'ICU' => ['open_orders' => 3, 'urgent_orders' => 1],
+            'ED' => ['open_orders' => 1, 'urgent_orders' => 0],
+            'CARD' => ['open_orders' => 0, 'urgent_orders' => 0],
+            'ONC' => ['open_orders' => 0, 'urgent_orders' => 0],
+        ], $this->fetch(), 'Shared departments missing from the answer have zero orders.');
 
         $requests = self::$pharmaFlow->requests();
         $this->assertCount(1, $requests, 'One request for every department.');
         $this->assertSame('GET', $requests[0]['method']);
         $this->assertSame(FakePharmaFlow::BASE_PATH . '/equipment-demand', $requests[0]['path']);
-        $this->assertSame(['type' => 'infusion_pump', 'departments' => 'CARD,ED,ICU,ONC,RAD'], $requests[0]['query']);
+        $this->assertSame(['type' => 'infusion_pump'], $requests[0]['query'], 'Only the type: every department in one answer.');
         $this->assertTrue($requests[0]['key_valid'], 'Key sent in the X-API-Key header.');
         $this->assertSame('', $this->logged, 'Nothing logged on success.');
     }
@@ -134,10 +137,13 @@ final class PharmaFlowClientTest extends TestCase
             'JSON list' => ['[1, 2, 3]', 'application/json'],
             'JSON text' => ['"ok"', 'application/json'],
             'required field missing' => ['{"type": "infusion_pump"}', 'application/json'],
-            'open_orders missing' => ['{"type": "infusion_pump", "departments": [{"department": "ICU"}]}', 'application/json'],
+            'open_orders missing' => ['{"type": "infusion_pump", "departments": [{"code": "ICU", "urgent_orders": 0}], "total_open_orders": 0}', 'application/json'],
+            'old field "department" instead of "code"' => ['{"type": "infusion_pump", "departments": [{"department": "ICU", "open_orders": 1, "urgent_orders": 0}], "total_open_orders": 1}', 'application/json'],
+            'more urgent than open orders' => [FakePharmaFlow::demandBody(['ICU' => [1, 2]]), 'application/json'],
+            'wrong total' => ['{"type": "infusion_pump", "departments": [{"code": "ICU", "open_orders": 2, "urgent_orders": 0}], "total_open_orders": 3}', 'application/json'],
             'negative count' => [FakePharmaFlow::demandBody(['ICU' => -2]), 'application/json'],
             'count as text' => [FakePharmaFlow::demandBody(['ICU' => 'three']), 'application/json'],
-            'decimal count' => ['{"type": "infusion_pump", "departments": [{"department": "ICU", "open_orders": 2.5}]}', 'application/json'],
+            'decimal count' => ['{"type": "infusion_pump", "departments": [{"code": "ICU", "open_orders": 2.5, "urgent_orders": 0}], "total_open_orders": 2}', 'application/json'],
             'other equipment type' => [FakePharmaFlow::demandBody(['ICU' => 1], 'patient_monitor'), 'application/json'],
             'too deep' => [str_repeat('[', 20) . str_repeat(']', 20), 'application/json'],
         ];
@@ -154,7 +160,7 @@ final class PharmaFlowClientTest extends TestCase
     public function testTooLargeResponseIsRejected(): void
     {
         $padding = str_repeat('x', PHARMAFLOW_MAX_RESPONSE_BYTES);
-        self::$pharmaFlow->respond(200, '{"type": "infusion_pump", "departments": [], "padding": "' . $padding . '"}');
+        self::$pharmaFlow->respond(200, '{"type": "infusion_pump", "departments": [], "total_open_orders": 0, "padding": "' . $padding . '"}');
 
         $this->assertSame(PharmaFlowFailure::InvalidResponse, $this->fetch());
     }
@@ -181,7 +187,7 @@ final class PharmaFlowClientTest extends TestCase
         self::$pharmaFlow->respond(200, FakePharmaFlow::demandBody([]), 'application/json', 1.5);
 
         $start = microtime(true);
-        $result = pharmaflow_get_json($this->settings(), 'equipment-demand', [], 0.5); // does not log
+        $result = pharmaflow_get_json($this->settings(), 'equipment-demand', ['type' => 'infusion_pump'], 0.5); // does not log
 
         $this->assertSame(PharmaFlowFailure::Timeout, $result);
         $this->assertLessThan(1.4, microtime(true) - $start);

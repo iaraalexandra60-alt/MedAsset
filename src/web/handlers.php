@@ -578,7 +578,7 @@ function show_dashboard(callable $openDatabase, callable $loadPharmaFlowSettings
     $settings = $loadPharmaFlowSettings();
     $demand = medication_equipment_demand(
         $pdo,
-        fn (array $departmentCodes): array|PharmaFlowFailure => fetch_equipment_demand($settings, EQUIPMENT_TYPE_INFUSION_PUMP, $departmentCodes)
+        fn (): array|PharmaFlowFailure => fetch_equipment_demand($settings, EQUIPMENT_TYPE_INFUSION_PUMP)
     );
 
     render('dashboard', [

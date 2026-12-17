@@ -23,7 +23,7 @@ use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
 
 /**
  * "Medication-related equipment demand" on the dashboard over HTTP
- * (SPEC.md section 11.2, D026). The application runs with
+ * (SPEC.md section 11.2, D026, D027). The application runs with
  * MEDASSET_ENV=test and asks a SIMULATED PharmaFlow (FakePharmaFlow);
  * no real PharmaFlow data. Requires an empty test database.
  */
@@ -64,7 +64,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $busy = $this->data->createEquipment('icu-b', 'ICU', 'infusion_pump');
         $this->data->createEquipment('card-a', 'CARD', 'infusion_pump');
         $this->data->createReportWithWorkOrder($busy, $users['nurse'], TestData::workOrderInState('in_progress', $users['tech'], $users['manager']));
-        self::$pharmaFlow->respondWithDemand(['ICU' => 3, 'CARD' => 0, 'ED' => 0, 'RAD' => 2]);
+        self::$pharmaFlow->respondWithDemand(['RAD' => [2, 1], 'ICU' => [3, 1]]);
 
         $body = $this->dashboard();
 
@@ -74,20 +74,24 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $this->assertStringContainsString('data-demand-source="local-test-server"', $body, 'Simulated data is marked as not real.');
         $this->assertStringNotContainsString('data-demand-failure', $body);
 
-        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '1', '2', 'reported', '3', false);
-        $this->assertRow($body, 'CARD', 'Cardiology', '1', '1', 'reported', '0', false);
-        $this->assertRow($body, 'ED', 'Emergency Department', '0', '0', 'reported', '0', false);
-        $this->assertRow($body, 'RAD', 'Radiology', '0', '0', 'reported', '2', true);
-        $this->assertRow($body, 'ONC', 'Oncology', '0', '0', 'not_reported', 'Not reported by PharmaFlow', false);
+        $this->assertStringContainsString('<th scope="col">Urgent orders <span class="muted">(PharmaFlow)</span></th>', $body);
+        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '1', '2', 'reported', '3', false, '1');
+        $this->assertRow($body, 'RAD', 'Radiology', '0', '0', 'reported', '2', true, '1');
+        // Shared departments missing from the answer: zero orders.
+        $this->assertRow($body, 'CARD', 'Cardiology', '1', '1', 'reported', '0', false, '0');
+        $this->assertRow($body, 'ED', 'Emergency Department', '0', '0', 'reported', '0', false, '0');
+        $this->assertRow($body, 'ONC', 'Oncology', '0', '0', 'reported', '0', false, '0');
 
-        $this->assertMatchesRegularExpression('#data-demand-warning.*<li>Radiology: 2 open orders</li>#s', $body);
+        $this->assertMatchesRegularExpression('#data-demand-warning.*<li>Radiology: 2 open orders \(1 urgent\)</li>#s', $body);
+        $this->assertStringNotContainsString('Vancomycin', $body);
+        $this->assertStringNotContainsString('Fictional medication', $body, 'The medication list is not shown.');
         $this->assertStringNotContainsString('<li>Emergency Department', $body, 'Zero orders and no pump: no warning.');
         $this->assertStringContainsString('not the number of pumps needed at the same time', $body);
 
         $requests = self::$pharmaFlow->requests();
         $this->assertCount(1, $requests);
         $this->assertTrue($requests[0]['key_valid']);
-        $this->assertSame(['type' => 'infusion_pump', 'departments' => 'CARD,ED,ICU,ONC,RAD'], $requests[0]['query']);
+        $this->assertSame(['type' => 'infusion_pump'], $requests[0]['query']);
         $this->assertNoSecrets($body);
     }
 
@@ -120,8 +124,22 @@ final class DashboardDemandHttpTest extends HttpTestCase
 
         $this->assertMatchesRegularExpression('#data-unmatched-departments>\s*PharmaFlow also sent department codes that MedAsset does not know: NEU\.#', $body);
         $this->assertStringNotContainsString('data-department="NEU"', $body);
-        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '0', '0', 'reported', '0', false);
-        $this->assertRow($body, 'RAD', 'Radiology', '0', '0', 'not_reported', 'Not reported by PharmaFlow', false);
+        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '0', '0', 'reported', '0', false, '0');
+        $this->assertRow($body, 'RAD', 'Radiology', '0', '0', 'not_reported', 'Not reported by PharmaFlow', false, '—');
+    }
+
+    public function testRadiologyMissingFromTheAnswerIsUnknownNotZero(): void
+    {
+        $this->users();
+        $this->data->createEquipment('rad-a', 'RAD', 'infusion_pump');
+        self::$pharmaFlow->respondWithDemand(['ICU' => [1, 1]]);
+
+        $body = $this->dashboard();
+
+        $this->assertRow($body, 'RAD', 'Radiology', '1', '1', 'not_reported', 'Not reported by PharmaFlow', false, '—');
+        $this->assertRow($body, 'CARD', 'Cardiology', '0', '0', 'reported', '0', false, '0');
+        $this->assertStringContainsString('PharmaFlow does not use this department yet', $body);
+        $this->assertMatchesRegularExpression('#<li>Intensive Care Unit: 1 open order \(1 urgent\)</li>#', $body);
     }
 
     public static function failures(): array
@@ -134,6 +152,9 @@ final class DashboardDemandHttpTest extends HttpTestCase
             'required field missing' => [200, '{"type": "infusion_pump"}', 'application/json', 'invalid_response', 'PharmaFlow sent a response that MedAsset could not read.'],
             'negative count' => [200, FakePharmaFlow::demandBody(['ICU' => -1]), 'application/json', 'invalid_response', 'PharmaFlow sent a response that MedAsset could not read.'],
             'count as text' => [200, FakePharmaFlow::demandBody(['ICU' => '4']), 'application/json', 'invalid_response', 'PharmaFlow sent a response that MedAsset could not read.'],
+            'more urgent than open orders' => [200, FakePharmaFlow::demandBody(['ICU' => [1, 3]]), 'application/json', 'invalid_response', 'PharmaFlow sent a response that MedAsset could not read.'],
+            'type missing (400)' => [400, '{"error":{"code":"validation_failed","message":"x"}}', 'application/json', 'error_status', 'PharmaFlow answered with an error.'],
+            'unknown department (404)' => [404, '{"error":{"code":"not_found","message":"x"}}', 'application/json', 'error_status', 'PharmaFlow answered with an error.'],
         ];
     }
 
@@ -147,7 +168,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $body = $this->dashboard();
 
         $this->assertDemandUnavailable($body, $reason, $message);
-        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '1', '1', 'unavailable', 'Not available', false);
+        $this->assertRow($body, 'ICU', 'Intensive Care Unit', '1', '1', 'unavailable', 'Not available', false, '—');
         $this->assertFigure($body, 'available_equipment', '1', 'The rest of the dashboard still works.');
         $this->assertStringContainsString("reason={$reason}", static::$server->log(), 'Logged privately.');
         $this->assertNoSecrets($body);
@@ -177,13 +198,13 @@ final class DashboardDemandHttpTest extends HttpTestCase
         self::$pharmaFlow->respondWithDemand(['ED' => 1]);
 
         $before = $this->dashboard();
-        $this->assertRow($before, 'ED', 'Emergency Department', '0', '1', 'reported', '1', true);
+        $this->assertRow($before, 'ED', 'Emergency Department', '0', '1', 'reported', '1', true, '0');
         $this->assertStringContainsString('<li>Emergency Department: 1 open order</li>', $before);
 
         $this->assertTrue(approve_work_order($this->pdo, $users['manager'], $workOrder['work_order_id'])->isSuccessful());
 
         $after = $this->dashboard();
-        $this->assertRow($after, 'ED', 'Emergency Department', '1', '1', 'reported', '1', false);
+        $this->assertRow($after, 'ED', 'Emergency Department', '1', '1', 'reported', '1', false, '0');
         $this->assertStringNotContainsString('data-demand-warning', $after);
     }
 
@@ -236,7 +257,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         return $response->body;
     }
 
-    private function assertRow(string $body, string $code, string $name, string $operational, string $total, string $state, string $orders, bool $warning): void
+    private function assertRow(string $body, string $code, string $name, string $operational, string $total, string $state, string $orders, bool $warning, string $urgent): void
     {
         $this->assertSame(1, preg_match('#<tr data-department="' . $code . '">(.*?)</tr>#s', $body, $match), "Row {$code} missing.");
         $row = (string) preg_replace('/\s+/', ' ', $match[1]);
@@ -245,6 +266,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $this->assertStringContainsString('data-operational-pumps="' . $operational . '"> ' . $operational . ' <span class="muted">of ' . $total . '</span>', $row);
         $this->assertStringContainsString('data-open-orders="' . $state . '">', $row);
         $this->assertMatchesRegularExpression('#data-open-orders="' . $state . '">\s*(<span class="muted">)?' . preg_quote($orders, '#') . '\b#', $row);
+        $this->assertMatchesRegularExpression('#data-urgent-orders="' . $state . '">\s*(<span class="muted">)?' . preg_quote($urgent, '#') . '(\s|<)#u', $row);
         $this->assertSame($warning, str_contains($row, 'No operational pump'), "Warning state of {$code}.");
     }
 

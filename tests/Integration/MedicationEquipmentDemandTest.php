@@ -19,9 +19,11 @@ use const MedAsset\ROLE_HEALTHCARE_PROFESSIONAL;
 use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
 
 /**
- * Medication-related equipment demand (SPEC.md section 11.2, D026):
- * operational infusion pumps from MedAsset next to open medication orders
- * from a SIMULATED PharmaFlow answer (a test function, no network).
+ * Medication-related equipment demand (SPEC.md section 11.2, D026, D027):
+ * operational infusion pumps from MedAsset next to open and urgent
+ * medication orders from a SIMULATED PharmaFlow answer (a test function,
+ * no network). The answers are already read by the contract layer: shared
+ * departments without orders are present with zero.
  * Requires an empty test database; each test is rolled back.
  */
 final class MedicationEquipmentDemandTest extends TestCase
@@ -48,11 +50,18 @@ final class MedicationEquipmentDemandTest extends TestCase
         }
     }
 
-    /** @param array<string, int>|PharmaFlowFailure $answer */
-    private function demand(array|PharmaFlowFailure $answer, ?array &$requestedCodes = null): array
+    /**
+     * @param array<string, int|array{0: int, 1: int}>|PharmaFlowFailure $answer
+     *        open orders, or [open, urgent], by department code
+     */
+    private function demand(array|PharmaFlowFailure $answer, ?int &$calls = null): array
     {
-        return medication_equipment_demand($this->pdo, function (array $codes) use ($answer, &$requestedCodes) {
-            $requestedCodes = $codes;
+        if (is_array($answer)) {
+            $answer = array_map(fn (int|array $o): array => ['open_orders' => is_array($o) ? $o[0] : $o, 'urgent_orders' => is_array($o) ? $o[1] : 0], $answer);
+        }
+
+        return medication_equipment_demand($this->pdo, function () use ($answer, &$calls) {
+            $calls = ($calls ?? 0) + 1;
 
             return $answer;
         });
@@ -64,11 +73,11 @@ final class MedicationEquipmentDemandTest extends TestCase
         return array_column($demand['rows'], null, 'department_code');
     }
 
-    public function testEveryDepartmentIsRequestedOnceAndListedByName(): void
+    public function testPharmaFlowIsAskedOnceAndDepartmentsAreListedByName(): void
     {
-        $demand = $this->demand([], $codes);
+        $demand = $this->demand([], $calls);
 
-        $this->assertSame(['CARD', 'ED', 'ICU', 'ONC', 'RAD'], $codes);
+        $this->assertSame(1, $calls);
         $this->assertSame(
             ['Cardiology', 'Emergency Department', 'Intensive Care Unit', 'Oncology', 'Radiology'],
             array_column($demand['rows'], 'department_name')
@@ -127,16 +136,25 @@ final class MedicationEquipmentDemandTest extends TestCase
     {
         $this->data->createEquipment('icu-a', 'ICU', 'infusion_pump');
 
-        $demand = $this->demand(['ICU' => 1, 'RAD' => 2, 'ONC' => 1, 'CARD' => 0]);
+        $demand = $this->demand(['ICU' => 1, 'RAD' => [2, 1], 'ONC' => 1, 'CARD' => 0]);
         $rows = self::rowsByCode($demand);
 
         $this->assertTrue($rows['RAD']['no_operational_pump']);
         $this->assertTrue($rows['ONC']['no_operational_pump']);
         $this->assertFalse($rows['CARD']['no_operational_pump']);
         $this->assertSame([
-            ['department_name' => 'Oncology', 'open_orders' => 1],
-            ['department_name' => 'Radiology', 'open_orders' => 2],
+            ['department_name' => 'Oncology', 'open_orders' => 1, 'urgent_orders' => 0],
+            ['department_name' => 'Radiology', 'open_orders' => 2, 'urgent_orders' => 1],
         ], $demand['warnings']);
+    }
+
+    public function testUrgentOrdersAreShownNextToOpenOrders(): void
+    {
+        $rows = self::rowsByCode($this->demand(['ICU' => [3, 2], 'CARD' => 0]));
+
+        $this->assertSame([3, 2], [$rows['ICU']['open_orders'], $rows['ICU']['urgent_orders']]);
+        $this->assertSame([0, 0], [$rows['CARD']['open_orders'], $rows['CARD']['urgent_orders']]);
+        $this->assertSame([null, null], [$rows['RAD']['open_orders'], $rows['RAD']['urgent_orders']]);
     }
 
     public function testDepartmentMissingFromTheAnswerIsNotReportedNotZero(): void
@@ -169,6 +187,7 @@ final class MedicationEquipmentDemandTest extends TestCase
         foreach ($demand['rows'] as $row) {
             $this->assertSame(DemandState::Unavailable, $row['demand']);
             $this->assertNull($row['open_orders']);
+            $this->assertNull($row['urgent_orders']);
             $this->assertFalse($row['no_operational_pump']);
         }
         $this->assertSame(1, self::rowsByCode($demand)['ICU']['operational_pumps']);

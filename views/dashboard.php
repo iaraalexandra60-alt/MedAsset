@@ -100,7 +100,8 @@ $indicators = $dashboard['indicators'];
     <p class="muted">
         Operational infusion pumps come from MedAsset: pumps without a pending work order.
         Open medication orders come from <strong>PharmaFlow</strong>: orders that need an infusion pump
-        and are Submitted, In preparation or Partially sent. PharmaFlow is asked each time this page loads.
+        and are Submitted, In preparation or Partially sent. Urgent orders are part of the open orders.
+        PharmaFlow is asked each time this page loads.
     </p>
     <?php if ($demandFromLocalTestServer): ?>
         <p class="message message--warning" data-demand-source="local-test-server">
@@ -120,7 +121,7 @@ $indicators = $dashboard['indicators'];
             <p><strong>No operational infusion pump</strong> in a department with open medication orders that need one:</p>
             <ul>
                 <?php foreach ($demand['warnings'] as $warning): ?>
-                    <li><?= e($warning['department_name']) ?>: <?= e($warning['open_orders']) ?> open <?= $warning['open_orders'] === 1 ? 'order' : 'orders' ?></li>
+                    <li><?= e($warning['department_name']) ?>: <?= e($warning['open_orders']) ?> open <?= $warning['open_orders'] === 1 ? 'order' : 'orders' ?><?= $warning['urgent_orders'] > 0 ? ' (' . e($warning['urgent_orders']) . ' urgent)' : '' ?></li>
                 <?php endforeach; ?>
             </ul>
         </div>
@@ -133,6 +134,7 @@ $indicators = $dashboard['indicators'];
             <th scope="col">Department</th>
             <th scope="col">Operational infusion pumps <span class="muted">(MedAsset)</span></th>
             <th scope="col">Open medication orders needing a pump <span class="muted">(PharmaFlow)</span></th>
+            <th scope="col">Urgent orders <span class="muted">(PharmaFlow)</span></th>
             <th scope="col">Status</th>
         </tr>
         </thead>
@@ -150,6 +152,13 @@ $indicators = $dashboard['indicators'];
                         <span class="muted">Not reported by PharmaFlow</span>
                     <?php else: ?>
                         <span class="muted">Not available</span>
+                    <?php endif; ?>
+                </td>
+                <td data-label="Urgent orders" data-urgent-orders="<?= e($row['demand']->value) ?>">
+                    <?php if ($row['demand'] === DemandState::Reported): ?>
+                        <?= e($row['urgent_orders']) ?>
+                    <?php else: ?>
+                        <span class="muted">—</span>
                     <?php endif; ?>
                 </td>
                 <td data-label="Status">
@@ -172,6 +181,7 @@ $indicators = $dashboard['indicators'];
     <?php endif; ?>
 
     <p class="muted">
+        "Not reported by PharmaFlow": PharmaFlow does not use this department yet, so the number is unknown.
         The number of open orders is not the number of pumps needed at the same time.
         MedAsset does not reserve pumps or set priorities.
     </p>

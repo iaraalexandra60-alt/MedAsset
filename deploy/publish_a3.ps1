@@ -14,6 +14,9 @@
 #                              (checksums, syntax), copies the configuration
 #                              and logs, runs migration 001 (dry run, then
 #                              real) and adds the demonstration equipment.
+#   -Step verify-migration     Read-only: repeats the checks made right after
+#                              the migration (data of the backup preserved,
+#                              structure, 5 new infusion pumps, still hidden).
 #   -Step publish              Requires: migrated, keys in ~/.medasset-keys.
 #                              Writes the keys into the new configuration
 #                              (database section checked unchanged), points
@@ -35,7 +38,7 @@
 #   powershell -ExecutionPolicy Bypass -File deploy\publish_a3.ps1 -Step <step>
 
 param(
-    [ValidateSet('hide', 'migrate', 'publish', 'verify', 'restore-application')][string]$Step,
+    [ValidateSet('hide', 'migrate', 'verify-migration', 'publish', 'verify', 'restore-application')][string]$Step,
     [switch]$DatabaseRestored
 )
 
@@ -61,7 +64,7 @@ echo "public_files=$(cd "$P" && find . -type f | sort | tr '\n' ' ')" >&2
 '@
 }
 
-function Get-MigrateScript([string]$BackupTs, [string]$Commit) {
+function Get-MigrateScript([string]$BackupTs, [string]$Commit, [int]$EquipmentBefore) {
     $script = @'
 set -e
 umask 077
@@ -96,7 +99,61 @@ php database/setup/add_demo_equipment.php --environment=production 1>&2
 date -u +%Y%m%dT%H%M%SZ > "$N/.migrated-at"
 echo "migrated=yes" >&2
 '@
-    return $script.Replace('@@BACKUP_TS@@', $BackupTs).Replace('@@COMMIT@@', $Commit)
+    return $script.Replace('@@BACKUP_TS@@', $BackupTs).Replace('@@COMMIT@@', $Commit) + "`n" + (Get-MigrationCheckScript $EquipmentBefore)
+}
+
+# Read-only checks right after the migration, with the new code on gnomo
+# (no tunnel, no database password). Prints "key=value" lines only: the
+# fingerprints of the data of the backup and facts about the structure.
+function Get-MigrationCheckScript([int]$EquipmentBefore) {
+    $sql = Get-FingerprintSql -Migrated -FirstEquipment $EquipmentBefore
+    $script = @'
+cd "$HOME/medasset_app_a3"
+P="$HOME/public_html/medasset"
+if [ -f "$P/index.php" ]; then echo "check_still_hidden=no" >&2; else echo "check_still_hidden=yes" >&2; fi
+php <<'PHP'
+<?php
+require 'src/bootstrap.php';
+require 'database/setup/schema_setup.php';
+$db = MedAsset\Data\load_database_config('config/local.production.php');
+$pdo = MedAsset\Data\connect_database($db);
+$pdo->exec('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
+$out = function (string $k, $v): void { fwrite(STDERR, $k . '=' . $v . "\n"); };
+$out('check_schema_state', schema_state($pdo, $db['schema']));
+$sql = <<<'SQL'
+@@SQL@@
+SQL;
+foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_NUM) as $r) { $out('fp_' . $r[0], $r[1] . '|' . $r[2]); }
+$value = fn (string $q) => $pdo->query($q)->fetchColumn();
+$out('check_departments', $value('SELECT count(*) FROM departments'));
+$out('check_migration_recorded', $value("SELECT count(*) FROM schema_migrations WHERE version = '001_departments_and_equipment_types'"));
+$out('check_equipment_total', $value('SELECT count(*) FROM equipment'));
+$out('check_new_infusion_pumps', $value("SELECT count(*) FROM equipment WHERE equipment_type = 'infusion_pump' AND code IN ('EQ-0007', 'EQ-0008', 'EQ-0009', 'EQ-0010', 'EQ-0011')"));
+$rows = $pdo->query("SELECT department_code, count(*) FROM equipment WHERE equipment_type = 'infusion_pump' GROUP BY 1 ORDER BY 1")->fetchAll(PDO::FETCH_NUM);
+$out('check_infusion_pumps_by_department', implode(' ', array_map(fn ($r) => $r[0] . ':' . $r[1], $rows)));
+PHP
+'@
+    return $script.Replace('@@SQL@@', $sql)
+}
+
+# Compares the check lines with the manifest of the backup used for the
+# migration. Returns the report lines and whether everything passed.
+function Test-MigrationResult($Info, $Manifest) {
+    $lines = [System.Collections.Generic.List[string]]::new(); $ok = $true
+    $add = { param($name, $pass, $detail) $lines.Add(('{0}: {1}{2}' -f $name, $(if ($pass) { 'OK' } else { 'FAILED' }), $(if ($detail) { " ($detail)" } else { '' }))); if (-not $pass) { Set-Variable -Name ok -Value $false -Scope 1 } }
+    foreach ($set in 'users', 'fault_reports', 'work_orders', 'equipment_core', 'equipment_departments') {
+        $expected = $Manifest.fingerprints.$set
+        $actual = "$($Info["fp_$set"])"
+        & $add "Data preserved: $set" ($actual -eq "$($expected.rows)|$($expected.md5)") "$($expected.rows) rows"
+    }
+    & $add 'Structure equal to database/schema.sql' ($Info['check_schema_state'] -eq 'current') $Info['check_schema_state']
+    & $add 'Departments table (5 shared codes)' ($Info['check_departments'] -eq '5') $Info['check_departments']
+    & $add 'Migration 001 recorded' ($Info['check_migration_recorded'] -eq '1') ''
+    & $add 'Five new infusion pumps (EQ-0007 to EQ-0011)' ($Info['check_new_infusion_pumps'] -eq '5') $Info['check_new_infusion_pumps']
+    & $add 'Equipment items in total' ($Info['check_equipment_total'] -eq '11') $Info['check_equipment_total']
+    & $add 'Infusion pumps by department' ($Info['check_infusion_pumps_by_department'] -eq 'CARD:1 ED:1 ICU:2 ONC:2') $Info['check_infusion_pumps_by_department']
+    & $add 'Application still hidden' ($Info['check_still_hidden'] -eq 'yes') ''
+    return @{ lines = $lines; ok = $ok }
 }
 
 function Get-PublishScript([string]$Commit, [string]$PharmaFlowUser) {
@@ -236,8 +293,13 @@ switch ($Step) {
         "Backup used: $($m.taken_utc) (rehearsal PASSED). Release: $commit."
         'MIGRATES THE PRODUCTION DATABASE (migration 001) and installs the new version in ~/medasset_app_a3.'
         Confirm-Phrase 'MIGRATE PRODUCTION'
-        $result = Invoke-GnomoScript $settings (Get-MigrateScript $m.taken_utc $commit) -InputFile $package
+        $result = Invoke-GnomoScript $settings (Get-MigrateScript $m.taken_utc $commit ([int]$m.fingerprints.equipment.rows)) -InputFile $package
         if ($result.info['release_sha256'] -and $result.info['release_sha256'] -ne (Get-Sha256 $package)) { 'WARNING: the package changed in transit.' }
+    }
+    'verify-migration' {
+        $m = Get-LatestManifest
+        if (-not $m) { throw 'No backup manifest.' }
+        $result = Invoke-GnomoScript $settings ("set -e`n" + (Get-MigrationCheckScript ([int]$m.fingerprints.equipment.rows)))
     }
     'publish' {
         Push-Location $ProjectRoot
@@ -258,9 +320,31 @@ switch ($Step) {
         $result = Invoke-GnomoScript $settings (Get-RestoreApplicationScript $m.taken_utc $DatabaseRestored.IsPresent)
     }
 }
-Write-RemoteResult $result
+$checkFailed = $false
+if ($Step -in 'migrate', 'verify-migration' -and $result.info.Contains('check_schema_state')) {
+    $evaluation = Test-MigrationResult $result.info (Get-LatestManifest)
+    foreach ($k in @($result.info.Keys)) { if ($k -like 'fp_*' -or $k -like 'check_*') { $result.info.Remove($k) } }
+    Write-RemoteResult $result
+    ''
+    'Checks after the migration (read-only):'
+    $evaluation.lines
+    $checkFailed = -not $evaluation.ok
+    if ($checkFailed) {
+        ''
+        'MIGRATION CHECKS FAILED. Keep the application hidden and do not publish. To go back:'
+        '  1. powershell -ExecutionPolicy Bypass -File deploy\production_db_rollback.ps1'
+        '  2. powershell -ExecutionPolicy Bypass -File deploy\publish_a3.ps1 -Step restore-application -DatabaseRestored'
+        exit 1
+    }
+} else {
+    Write-RemoteResult $result
+}
 if ($result.exit -ne 0) {
     "Step '$Step' FAILED" + $(if ($result.info['error']) { ": $($result.info['error'])" } else { ' (SSH login or connection, or a command on the server).' })
+    if ($Step -eq 'migrate') {
+        'The application stays hidden. The migration runs in one transaction: if it stopped, the database is unchanged.'
+        'Send this output before anything else. If medasset_app_a3 was created, it must be checked and removed before a new attempt.'
+    }
     exit 1
 }
 "Step '$Step' finished."

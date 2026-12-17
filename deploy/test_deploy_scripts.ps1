@@ -96,13 +96,13 @@ INSERT INTO work_orders (fault_report_id, state) VALUES (1, 'open');
     Check 'Keys: replacement with -ReplacePharmaFlowKey works' ($r5.exit -eq 0 -and $r5.info['pharmaflow_key'] -eq 'stored')
 
     # --- Hide and guards ---------------------------------------------------
-    $mg = Invoke-Fake (Get-MigrateScript '20990101T000000Z' $commit) -InputFile $package
+    $mg = Invoke-Fake (Get-MigrateScript '20990101T000000Z' $commit 2) -InputFile $package
     Check 'Migrate refused while the application is online' ($mg.exit -eq 3 -and $mg.info['error'] -like '*not hidden*')
     $h1 = Invoke-Fake (Get-HideScript)
     Check 'Hide: index.php moved away' ($h1.exit -eq 0 -and $h1.info['state'] -eq 'hidden' -and -not (Test-Path "$H\public_html\medasset\index.php") -and (Test-Path "$H\medasset_backups\index.php.a2"))
     $h2 = Invoke-Fake (Get-HideScript)
     Check 'Hide: second run changes nothing' ($h2.exit -eq 0 -and $h2.info['state'] -eq 'already hidden')
-    $mg = Invoke-Fake (Get-MigrateScript '20000101T000000Z' $commit) -InputFile $package
+    $mg = Invoke-Fake (Get-MigrateScript '20000101T000000Z' $commit 2) -InputFile $package
     Check 'Migrate refused with a backup older than the hiding' ($mg.exit -eq 3 -and $mg.info['error'] -like '*not taken after hiding*')
 
     # Backup taken while hidden (as production_backup.ps1 does).
@@ -116,7 +116,7 @@ INSERT INTO work_orders (fault_report_id, state) VALUES (1, 'open');
     & "$env:SystemRoot\System32\tar.exe" -czf "$H\medasset_backups\a2-code-$ts.tar.gz" -C $H medasset_app public_html/medasset
 
     # --- Migrate (real release package and migration scripts) --------------
-    $mg = Invoke-Fake (Get-MigrateScript $ts $commit) -InputFile $package
+    $mg = Invoke-Fake (Get-MigrateScript $ts $commit 2) -InputFile $package
     Check 'Migrate: release checked (47 files, checksums, PHP syntax) and installed' ($mg.exit -eq 0 -and $mg.info['release_private_files'] -eq '47' -and $mg.info['php_syntax'] -eq 'ok' -and $mg.info['release_sha256'] -eq (Get-Sha256 $package)) (($mg.messages + ($mg.info.Keys | ForEach-Object { "$_=$($mg.info[$_])" })) -join ' | ')
     Check 'Migrate: migration and demonstration equipment applied' ($mg.info['migrated'] -eq 'yes' -and (($mg.messages -join ' ') -match 'Structure after: current'))
     $after = ConvertTo-Fingerprints (Invoke-Psql $Port $Role $Db (Get-FingerprintSql -Migrated) -ReadOnly)
@@ -125,8 +125,16 @@ INSERT INTO work_orders (fault_report_id, state) VALUES (1, 'open');
     $expectedDepartments = Invoke-Psql $Port 'postgres' 'postgres' "SELECT md5('1|EQ-0001|Intensive Care Unit' || E'
 ' || '2|EQ-0003|Emergency Department')"
     Check 'Migrate: users, reports and work orders preserved; original equipment keeps id, code and department; 9 demonstration items added' ((Compare-Fingerprints $prints $after @('users', 'fault_reports', 'work_orders')).Count -eq 0 -and $origDepartments -eq $expectedDepartments -and $after['equipment_core'].rows -eq 11)
+    $fakeManifest = Get-Content ([IO.Path]::ChangeExtension($dump, '.json')) -Raw | ConvertFrom-Json
+    $ev = Test-MigrationResult $mg.info $fakeManifest
+    Check 'Migrate: checks after the migration pass (data of the backup, structure, 5 new pumps, still hidden)' $ev.ok ($ev.lines -join '; ')
+    Invoke-Psql $Port $Role $Db "UPDATE medasset.users SET full_name = 'Changed by the negative control' WHERE username = 'demo.nurse';" | Out-Null
+    $neg = Invoke-Fake ("set -e`n" + (Get-MigrationCheckScript 2))
+    $evNeg = Test-MigrationResult $neg.info $fakeManifest
+    Check 'Migration checks detect a changed row (negative control)' (-not $evNeg.ok -and (($evNeg.lines -join ' ') -match 'Data preserved: users: FAILED'))
+    Invoke-Psql $Port $Role $Db "UPDATE medasset.users SET full_name = 'Fictional Nurse' WHERE username = 'demo.nurse';" | Out-Null
     Check 'Migrate: configuration and logs copied, old folder untouched' ((Test-Path "$H\medasset_app_a3\config\local.production.php") -and (Test-Path "$H\medasset_app\src\a2.php") -and -not (Test-Path "$H\medasset_app_a3\SHA256SUMS"))
-    $mg2 = Invoke-Fake (Get-MigrateScript $ts $commit) -InputFile $package
+    $mg2 = Invoke-Fake (Get-MigrateScript $ts $commit 2) -InputFile $package
     Check 'Migrate: second run refused (folder exists)' ($mg2.exit -eq 3 -and $mg2.info['error'] -like '*already exists*')
     $ra = Invoke-Fake (Get-RestoreApplicationScript $ts $false)
     Check 'Restore-application refused after migration without -DatabaseRestored' ($ra.exit -eq 3 -and $ra.info['error'] -like '*was migrated*')

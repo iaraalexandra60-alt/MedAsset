@@ -103,17 +103,21 @@ function Invoke-Psql([int]$Port, [string]$User, [string]$Database, [string]$Sql,
 # -Migrated, the migrated structure (department code + departments). The
 # sets users, fault_reports, work_orders, equipment_core and
 # equipment_departments must be equal before and after the migration.
-function Get-FingerprintSql([string]$Schema = 'medasset', [switch]$Migrated) {
+# -FirstEquipment N limits the equipment sets to the N oldest items (by
+# id): after the migration they are the items of the backup, and the
+# demonstration items added later have higher ids.
+function Get-FingerprintSql([string]$Schema = 'medasset', [switch]$Migrated, [int]$FirstEquipment = 0) {
     $q = '"' + $Schema + '"'
+    $equipment = if ($FirstEquipment -gt 0) { "(SELECT * FROM $q.equipment ORDER BY id LIMIT $FirstEquipment)" } else { "$q.equipment" }
     $full = { param($t) "SELECT '$t', count(*), md5(coalesce(string_agg(t::text, E'\n' ORDER BY t.id), '')) FROM $q.$t t" }
     $parts = @(
         (& $full 'users'), (& $full 'fault_reports'), (& $full 'work_orders'),
-        "SELECT 'equipment_core', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, t.code, t.name, t.location), E'\n' ORDER BY t.id), '')) FROM $q.equipment t"
+        "SELECT 'equipment_core', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, t.code, t.name, t.location), E'\n' ORDER BY t.id), '')) FROM $equipment t"
     )
     if ($Migrated) {
-        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', e.id, d.name), E'\n' ORDER BY e.id), '')) FROM $q.equipment e JOIN $q.departments d ON d.code = e.department_code"
+        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', e.id, d.name), E'\n' ORDER BY e.id), '')) FROM $equipment e JOIN $q.departments d ON d.code = e.department_code"
     } else {
-        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, btrim(t.department)), E'\n' ORDER BY t.id), '')) FROM $q.equipment t"
+        $parts += "SELECT 'equipment_departments', count(*), md5(coalesce(string_agg(concat_ws('|', t.id, btrim(t.department)), E'\n' ORDER BY t.id), '')) FROM $equipment t"
         $parts += (& $full 'equipment')
     }
     return ($parts -join "`nUNION ALL ") + ';'

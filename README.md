@@ -608,12 +608,18 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, migration 002 tooling (2026-12-18): development database
+migrated with `deploy/migrate_development.ps1` (backup proven
+restorable, every row and the Must have data unchanged: PASSED);
+`deploy/test_deploy_002.ps1` 15 checks PASSED (migration_001 -> current
+and rollback to migration_001 with fictional data); Must have tests
+`OK (169 tests, 944 assertions)` on PHP 8.5.12 and 8.3.36. Nothing was
+run on gnomo; production is still `migration_001`.
+
 Assignment 3, external fault reporting prepared locally (D028, not
 routed, not published; 2026-12-17, Git Bash). Migration 002 applied to
-the test database `medasset_test` only (fictional data); the
-development database is still in the `migration_001` state (it works,
-and is migrated with `php database/setup/migrate_database.php
---environment=development` when authorised).
+the test database `medasset_test` (fictional data) and, on 2026-12-18,
+to the development database.
 
 New tests: `Migration002Test` (7: from the published Assignment 3
 structure, every row and the features preserved, structure identical to

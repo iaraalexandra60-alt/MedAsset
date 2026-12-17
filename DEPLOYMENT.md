@@ -780,6 +780,31 @@ After the tests pass and PharmaFlow confirms:
   2026-11-21);
 - update "Status" at the top of this guide.
 
+## Migration 002 update of the published Assignment 3 (prepared, not executed)
+
+Prepared on 2026-12-18 (D028). **Nothing here has been run on gnomo.**
+Each step needs the developer's authorization. The external fault
+report endpoint stays NOT routed in this version.
+
+The published version stays in `~/medasset_app_a3`; the new version goes
+to `~/medasset_app_d028`, so the code rollback is pointing
+`app_root.php` back. The backups now record the structure of the
+database (`migration_001` here) and use the names `db-<time>` and
+`code-<time>` (the Assignment 2 backups keep `a2-`); the code backup
+includes `~/medasset_app_a3`, and its local copy has no `config` folder.
+
+| # | Command | Passwords | Changes |
+|---|---|---|---|
+| 1 | `build_release.ps1` | - | Local package of the pushed commit (49 private files) |
+| 2 | `prepare_migration.ps1` | FEUP, database | Hides the application, backs up (structure `migration_001`), rehearses migration 002 and the rollback to `migration_001` locally (every row, Must have data) |
+| 3 | `publish_002.ps1 -Step migrate` | FEUP | **Migration 002 in production**; new version in `~/medasset_app_d028`; checks: every row of the backup unchanged, structure current, migrations 001 and 002, no external report or technical account, 11 items, pumps CARD 1, ED 1, ICU 2, ONC 2, Must have data equal with the published and the new code, still hidden |
+| 4 | `publish_002.ps1 -Step publish` | FEUP | `app_root.php` -> `~/medasset_app_d028` (keys copied with the configuration), public files, then the read-only verification (endpoints, PharmaFlow, dashboard) |
+| R1 | `production_db_rollback.ps1` | database, FEUP | Database back to the backup of step 2 (`migration_001`), migrated schema kept aside |
+| R2 | `publish_002.ps1 -Step restore-application -DatabaseRestored` | FEUP | `app_root.php` -> `~/medasset_app_a3`, public files of the published version |
+
+Tested locally with fictional data only (`deploy/test_deploy_002.ps1`,
+evidence `MedAsset_entrega\test-evidence\2026-12-18_deployment-scripts-002\`).
+
 ## API server checks (D023, not executed)
 
 Goal: find out whether the agreed URL `/medasset/api/v1/...` can work on
@@ -1272,11 +1297,35 @@ backups until the Assignment is graded).
 
 ### 2026-12-17 - Note for the next publication (migration 002, D028)
 
-Prepared locally, not executed: the new version needs migration 002 in
-production. `migrate_database.php` applies it to the published
-structure (`migration_001`); the release package has 49 private files.
-The phases of this guide (hide, backup, isolated restore and migration
-rehearsal, migrate, publish, verify, rollback) apply; the scripts must
-be adapted before use (`publish_a3.ps1` installs into a new folder
-`~/medasset_app_a3`, which already exists, and its checks after the
-migration were written for migration 001).
+Superseded by "Migration 002 update of the published Assignment 3"
+(prepared on 2026-12-18).
+
+### 2026-12-18 - Development database: migration 002 (agent, authorised)
+
+`deploy/migrate_development.ps1` on the local `medasset_dev` (PostgreSQL
+18): backup `dev-20261217T231835Z.dump` (pg_dump 18) proven restorable in
+a temporary PostgreSQL 18 (data equal); dry run; migration
+(`migration_001` -> `current`); every row of departments (5), users (5),
+equipment (11), fault reports (6) and work orders (6) unchanged; no
+external report or technical account; the Must have data (equipment API
+per department, pumps per department, dashboard figures) equal before
+and after. **PASSED.** The backup is kept in
+`%LOCALAPPDATA%\medasset-backups` for a rollback
+(`pg_restore --clean --if-exists -d medasset_dev <dump>`, only if needed).
+
+### 2026-12-18 - Deployment scripts adapted to migration 002 (agent, fictional data)
+
+- Backup, restore rehearsal and database rollback detect the structure
+  (`assignment2`, `migration_001`, `current`) and compare every row of
+  every table for the Assignment 3 structures.
+- `publish_002.ps1` (migrate, verify-migration, publish, verify,
+  restore-application) and `prepare_migration.ps1` for the update.
+- Remote scripts are sent gzip-compressed (the long migration script
+  exceeded the Windows command-line limit in the first test run).
+- Tests: `test_deploy_002.ps1` 15 checks PASSED (hide, backup, rehearsal
+  of 002 and of the rollback to `migration_001`, guards, migration with
+  the real release, checks, publish, verify, database rollback,
+  application rollback, Must have data equal after the rollback);
+  `test_deploy_scripts.ps1` (Assignment 2 to 3 flow) 34 checks PASSED;
+  rehearsal of the real Assignment 2 backup PASSED; Must have tests
+  169 PASSED on PHP 8.5 and 8.3. Nothing was run on gnomo.

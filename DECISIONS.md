@@ -1249,9 +1249,11 @@ equipment, which the equipment lock alone does not serialise.
 
 ### Consequences
 
-- Production needs migration 002 (with the backup, rehearsal and
-  rollback procedure of DEPLOYMENT.md, adapted to 002) before the
-  endpoint is published.
+- Production needs migration 002 before the endpoint is published. The
+  procedure is prepared and tested locally (DEPLOYMENT.md, "Migration
+  002 update of the published Assignment 3"; new version in
+  `~/medasset_app_d028`, published `~/medasset_app_a3` kept for the
+  rollback). The development database was migrated on 2026-12-18.
 - Pending with PharmaFlow: formats of the user id and roles, which roles
   may report, departments of its users, use of `Idempotency-Key` and
   `equipment_code`.

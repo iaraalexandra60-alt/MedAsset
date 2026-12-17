@@ -160,7 +160,12 @@ function Get-PublishScript([string]$Commit, [string]$PharmaFlowUser) {
     $script = @'
 set -e
 umask 077
-H="$HOME"; B="$H/medasset_backups"; N="$H/medasset_app_a3"; K="$H/.medasset-keys"; P="$H/public_html/medasset"; RP="$B/release-public-@@COMMIT@@"
+H="$HOME"; B="$H/medasset_backups"; N="$H/medasset_app_a3"; K="$H/.medasset-keys"; P="$H/public_html/medasset"
+# The public files of the release installed by -Step migrate (same version
+# as the private code), whatever the local commit is now.
+set -- "$B"/release-public-*
+[ "$#" = 1 ] && [ -d "$1" ] || { echo "error=expected exactly one release-public folder from -Step migrate" >&2; exit 3; }
+RP="$1"; echo "release_public=$(basename "$RP")" >&2
 [ -f "$N/.migrated-at" ] || { echo "error=the database was not migrated by -Step migrate" >&2; exit 3; }
 [ -s "$K/incoming.key" ] && [ -s "$K/outgoing.key" ] || { echo "error=keys missing in ~/.medasset-keys (run production_keys.ps1)" >&2; exit 3; }
 [ -f "$RP/index.php" ] && [ -f "$RP/api.php" ] && [ -f "$RP/assets/app.css" ] || { echo "error=release public files missing (run -Step migrate)" >&2; exit 3; }
@@ -228,6 +233,32 @@ s="$(c -H @"$T/out.h" "$PF/equipment-demand?type=infusion_pump")"
 echo "pharmaflow_equipment_demand=$s $(php -r '$j=json_decode((string)file_get_contents($argv[1]),true); echo is_array($j) && ($j["type"] ?? "")==="infusion_pump" ? "type infusion_pump, departments ".count($j["departments"] ?? [])." , total_open_orders ".($j["total_open_orders"] ?? "?") : "not the expected JSON";' "$T/body")" >&2
 cd "$N"
 php -r 'require "src/bootstrap.php"; $pdo = MedAsset\Data\connect_database(MedAsset\Data\load_database_config("config/local.production.php")); foreach (["users","equipment","fault_reports","work_orders","departments"] as $t) { fwrite(STDERR, "rows_$t=" . $pdo->query("SELECT count(*) FROM $t")->fetchColumn() . "\n"); }'
+# Dashboard as the demonstration manager: the password is read from the
+# private file on gnomo into a temporary file (never printed, never on a
+# command line) and sent with --data-urlencode password@file.
+D="$N/config/local.production-demo-accounts.txt"
+awk -F' [|] ' '$2=="demo.manager1"{printf "%s", $3}' "$D" > "$T/pw" 2>/dev/null || true
+if [ -s "$T/pw" ]; then
+  J="$T/cookies"
+  c -c "$J" -b "$J" "$U/index.php?page=login" >/dev/null
+  TOKEN="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$T/body" | head -1)"
+  echo "dashboard_sign_in=$(c -c "$J" -b "$J" --data-urlencode "csrf_token=$TOKEN" --data-urlencode "username=demo.manager1" --data-urlencode "password@$T/pw" "$U/index.php?page=login")" >&2
+  echo "dashboard_page=$(c -c "$J" -b "$J" "$U/index.php?page=dashboard")" >&2
+  php -r '$b = (string) file_get_contents($argv[1]);
+    if (!preg_match("#<section[^>]*data-section=\"medication-demand\".*?</section>#s", $b, $m)) { fwrite(STDERR, "dashboard_demand=section not found\n"); exit; }
+    $s = $m[0];
+    fwrite(STDERR, "dashboard_simulated_notice=" . (str_contains($s, "data-demand-source=\"local-test-server\"") ? "yes" : "no") . "\n");
+    fwrite(STDERR, "dashboard_demand=" . (preg_match("#data-demand-failure=\"([a-z_]+)\"#", $s, $f) ? "failure " . $f[1] : "reported") . "\n");
+    preg_match_all("#<tr data-department=\"([A-Z]+)\">(.*?)</tr>#s", $s, $rows, PREG_SET_ORDER);
+    $out = [];
+    foreach ($rows as $r) {
+      $cell = fn ($attr) => preg_match("#data-" . $attr . "=\"[^\"]*\">(.*?)</td>#s", $r[2], $x) ? trim(preg_replace("/\\s+/", " ", strip_tags($x[1]))) : "?";
+      $out[] = $r[1] . " pumps " . $cell("operational-pumps") . ", open " . $cell("open-orders") . ", urgent " . $cell("urgent-orders");
+    }
+    fwrite(STDERR, "dashboard_rows=" . implode("; ", $out) . "\n");' "$T/body"
+else
+  echo "dashboard_sign_in=skipped (demonstration manager not found)" >&2
+fi
 LOG="$(php -r '$c=require "config/local.production.php"; echo $c["app"]["error_log"] ?? "";')"
 if [ -n "$LOG" ] && [ -f "$LOG" ]; then
   echo "log_integration_failures=$(grep -c 'MedAsset integration failure' "$LOG" || true)" >&2
@@ -260,6 +291,51 @@ code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://gnomo.fe.u
 echo "web_status=$code" >&2
 '@
     return $script.Replace('@@BACKUP_TS@@', $BackupTs).Replace('@@DB_RESTORED@@', $(if ($DatabaseRestored) { '1' } else { '0' }))
+}
+
+# Evaluates the verification lines. Two verdicts: the MedAsset publication
+# itself, and the communication with PharmaFlow (which depends on the key
+# PharmaFlow gave and on its server).
+function Test-VerifyResult($Info, $Manifest) {
+    $lines = [System.Collections.Generic.List[string]]::new(); $state = @{ medasset = $true; pharmaflow = $true }
+    $add = { param($group, $name, $pass, $value) $lines.Add(('{0}: {1} ({2})' -f $name, $(if ($pass) { 'OK' } else { 'FAILED' }), $value)); if (-not $pass) { $state[$group] = $false } }
+    $v = { param($k) "$($Info[$k])" }
+    & $add medasset 'Sign-in page served' ((& $v 'web_sign_in_page') -match '^200 .*password field: [1-9]') (& $v 'web_sign_in_page')
+    & $add medasset 'Private configuration not reachable' ((& $v 'web_private_config_url') -in '403', '404') (& $v 'web_private_config_url')
+    & $add medasset 'API without key refused' ((& $v 'api_status_without_key') -eq '401') (& $v 'api_status_without_key')
+    & $add medasset 'API status with the MedAsset key' ((& $v 'api_status_with_key') -eq '200') (& $v 'api_status_with_key')
+    & $add medasset 'API through api.php (fallback)' ((& $v 'api_status_path_info') -eq '200') (& $v 'api_status_path_info')
+    & $add medasset 'API equipment ICU infusion pumps' ((& $v 'api_equipment_icu') -match '^200 total 2,') (& $v 'api_equipment_icu')
+    & $add medasset 'API unknown department' ((& $v 'api_unknown_department') -eq '404') (& $v 'api_unknown_department')
+    foreach ($t in 'users', 'fault_reports', 'work_orders') { & $add medasset "Rows $t" ((& $v "rows_$t") -eq "$($Manifest.fingerprints.$t.rows)") (& $v "rows_$t") }
+    & $add medasset 'Rows equipment' ((& $v 'rows_equipment') -eq '11') (& $v 'rows_equipment')
+    & $add medasset 'Rows departments' ((& $v 'rows_departments') -eq '5') (& $v 'rows_departments')
+    & $add medasset 'Dashboard sign-in (demonstration manager)' ((& $v 'dashboard_sign_in') -eq '303') (& $v 'dashboard_sign_in')
+    & $add medasset 'Dashboard page' ((& $v 'dashboard_page') -eq '200') (& $v 'dashboard_page')
+    & $add medasset 'No simulated-data notice' ((& $v 'dashboard_simulated_notice') -eq 'no') (& $v 'dashboard_simulated_notice')
+    & $add pharmaflow 'PharmaFlow API with the agreed key' ((& $v 'pharmaflow_equipment_demand') -match '^200 type infusion_pump') (& $v 'pharmaflow_equipment_demand')
+    & $add pharmaflow 'Dashboard section with PharmaFlow data' ((& $v 'dashboard_demand') -eq 'reported') (& $v 'dashboard_demand')
+    if ($Info.Contains('dashboard_rows')) { $lines.Add('Dashboard rows: ' + (& $v 'dashboard_rows')) }
+    if ($Info.Contains('log_integration_failures')) { $lines.Add('Integration failures in the private log: ' + (& $v 'log_integration_failures')) }
+    return @{ lines = $lines; medasset = $state.medasset; pharmaflow = $state.pharmaflow }
+}
+
+function Write-VerifyVerdict($Evaluation, [string]$PharmaFlowStatus) {
+    ''
+    'Checks of the published application (read-only):'
+    $Evaluation.lines
+    ''
+    'MedAsset publication: ' + $(if ($Evaluation.medasset) { 'PASSED' } else { 'FAILED' })
+    'PharmaFlow communication: ' + $(if ($Evaluation.pharmaflow) { 'PASSED' } else { 'FAILED' })
+    if (-not $Evaluation.pharmaflow) {
+        $hint = switch -Regex ($PharmaFlowStatus) {
+            '^401|^403' { 'PharmaFlow did not accept the key: ask PharmaFlow to compare the fingerprints, then store the right key with production_keys.ps1 -NoClipboard -ReplacePharmaFlowKey and run -Step publish again.'; break }
+            '^000' { 'PharmaFlow could not be reached from gnomo (address or server down).'; break }
+            '^404' { 'The PharmaFlow address or path is wrong (check the PharmaFlow user name in the base URL).'; break }
+            default { 'PharmaFlow answered unexpectedly; the dashboard shows "not available" and the rest works.' }
+        }
+        "  $hint"
+    }
 }
 
 function Confirm-Phrase([string]$Phrase) {
@@ -307,7 +383,7 @@ switch ($Step) {
         $pfUser = Get-SavedValue $settings 'pharmaflow_user' 'FEUP username of PharmaFlow (in its base URL /~<user>/pharmaflow)'
         'Writes the API keys into the new configuration and makes the new version available.'
         Confirm-Phrase 'PUBLISH'
-        $result = Invoke-GnomoScript $settings (Get-PublishScript $commit $pfUser)
+        $result = Invoke-GnomoScript $settings ((Get-PublishScript $commit $pfUser) + "`n" + (Get-VerifyScript))
     }
     'verify' {
         $result = Invoke-GnomoScript $settings (Get-VerifyScript)
@@ -319,6 +395,25 @@ switch ($Step) {
         Confirm-Phrase 'RESTORE APPLICATION'
         $result = Invoke-GnomoScript $settings (Get-RestoreApplicationScript $m.taken_utc $DatabaseRestored.IsPresent)
     }
+}
+if ($Step -in 'publish', 'verify' -and $result.exit -eq 0) {
+    $evaluation = Test-VerifyResult $result.info (Get-LatestManifest)
+    $pfStatus = "$($result.info['pharmaflow_equipment_demand'])"
+    $keep = 'release_public', 'config', 'htaccess', 'web_status', 'public_files'
+    foreach ($k in @($result.info.Keys)) { if ($k -notin $keep) { $result.info.Remove($k) } }
+    Write-RemoteResult $result
+    Write-VerifyVerdict $evaluation $pfStatus
+    if (-not $evaluation.medasset) {
+        ''
+        'The application is published but a check FAILED. Send this output before anything else.'
+        'To go back to Assignment 2 (database and application):'
+        '  1. powershell -ExecutionPolicy Bypass -File deploy\publish_a3.ps1 -Step hide'
+        '  2. powershell -ExecutionPolicy Bypass -File deploy\production_db_rollback.ps1'
+        '  3. powershell -ExecutionPolicy Bypass -File deploy\publish_a3.ps1 -Step restore-application -DatabaseRestored'
+        exit 1
+    }
+    "Step '$Step' finished."
+    exit 0
 }
 $checkFailed = $false
 if ($Step -in 'migrate', 'verify-migration' -and $result.info.Contains('check_schema_state')) {

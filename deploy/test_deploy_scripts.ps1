@@ -157,6 +157,18 @@ INSERT INTO work_orders (fault_report_id, state) VALUES (1, 'open');
     Check 'Verify: runs, counts rows with the new code (departments 5)' ($vf.exit -eq 0 -and $vf.info['rows_departments'] -eq '5' -and $vf.info['rows_users'] -eq '3') (($vf.messages + ($vf.info.Keys | ForEach-Object { "$_=$($vf.info[$_])" })) -join ' | ')
     Check 'Verify: no key value in the output' (-not ((($vf.info.Values + $vf.messages) -join ' ') -match [regex]::Escape("$($r1.stdout)".Trim())) -and -not ((($vf.info.Values + $vf.messages) -join ' ') -match $pfKey))
 
+    $good = [ordered]@{ web_sign_in_page = '200 (password field: 1)'; web_private_config_url = '404'; api_status_without_key = '401'; api_status_with_key = '200'; api_status_path_info = '200'
+        api_equipment_icu = '200 total 2, available 2'; api_unknown_department = '404'; rows_users = '3'; rows_fault_reports = '1'; rows_work_orders = '1'; rows_equipment = '11'; rows_departments = '5'
+        dashboard_sign_in = '303'; dashboard_page = '200'; dashboard_simulated_notice = 'no'; pharmaflow_equipment_demand = '200 type infusion_pump, departments 2 , total_open_orders 3'; dashboard_demand = 'reported' }
+    $evGood = Test-VerifyResult $good $fakeManifest
+    Check 'Verify evaluation: all expected answers give two PASSED verdicts' ($evGood.medasset -and $evGood.pharmaflow) ($evGood.lines -join '; ')
+    $pf401 = [ordered]@{}; foreach ($k in $good.Keys) { $pf401[$k] = $good[$k] }; $pf401['pharmaflow_equipment_demand'] = '401 not the expected JSON'; $pf401['dashboard_demand'] = 'failure unauthorized'
+    $ev401 = Test-VerifyResult $pf401 $fakeManifest
+    $hint = (Write-VerifyVerdict $ev401 $pf401['pharmaflow_equipment_demand']) -join ' '
+    Check 'Verify evaluation: a PharmaFlow 401 fails only the PharmaFlow verdict, with the key hint' ($ev401.medasset -and -not $ev401.pharmaflow -and $hint -match 'compare the fingerprints')
+    $bad = [ordered]@{}; foreach ($k in $good.Keys) { $bad[$k] = $good[$k] }; $bad['api_status_without_key'] = '200'
+    Check 'Verify evaluation: an API open without key fails the MedAsset verdict' (-not (Test-VerifyResult $bad $fakeManifest).medasset)
+
     # --- Database rollback, then application rollback -----------------------
     $rb = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'production_db_rollback.ps1') -Dump $dump -TestPort $Port -TestRole $Role -TestDatabase $Db 2>&1
     Check 'DB rollback: restored, data equal to the backup, Assignment 2 structure' ($LASTEXITCODE -eq 0 -and (($rb -join ' ') -match 'Database rollback: PASSED')) ($rb -join ' | ')

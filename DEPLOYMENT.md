@@ -1225,3 +1225,16 @@ rehearsal of that backup **PASSED** (evidence
 `rehearsal-a2-db-20261217T032035Z.txt`). The application stays hidden.
 Real migration authorized by the developer afterwards; publication not
 yet.
+
+### 2026-12-17 - Real migration of the production database (developer)
+
+`deploy/publish_a3.ps1 -Step migrate` with backup `20261217T032035Z` and
+release `3edf0ae`. All checks after the migration reported OK and the
+step finished: data of the backup preserved (users, fault reports, work
+orders, the 6 original equipment items with their departments),
+structure equal to `database/schema.sql`, departments table with 5
+rows, migration 001 recorded, the five new infusion pumps EQ-0007 to
+EQ-0011, 11 equipment items, infusion pumps CARD 1, ED 1, ICU 2, ONC 2,
+application still hidden. The new version is installed in
+`~/medasset_app_a3`; `~/medasset_app` is unchanged. Publication
+authorized by the developer afterwards.

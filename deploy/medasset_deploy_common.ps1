@@ -160,8 +160,15 @@ function Invoke-PgCtl([string]$Arguments, [string]$Output = 'NUL') {
 # instead (only used by the tests of these scripts, with fictional data).
 function Invoke-GnomoScript($Settings, [string]$Script, [string]$InputFile, [string]$InputText,
         [string]$OutputFile, [string]$Program = 'ssh', [hashtable]$Environment = @{}) {
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", '')))
-    $remote = "bash <(echo $encoded | base64 -d)"
+    # gzip, then base64: the command line of Windows is limited to about
+    # 32 000 characters, and the longer scripts would be cut.
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", ''))
+    $buffer = New-Object IO.MemoryStream
+    $gzip = New-Object IO.Compression.GZipStream($buffer, [IO.Compression.CompressionMode]::Compress)
+    $gzip.Write($bytes, 0, $bytes.Length); $gzip.Close()
+    $encoded = [Convert]::ToBase64String($buffer.ToArray())
+    if ($encoded.Length -gt 28000) { throw "The remote script is too long for one command line ($($encoded.Length) characters)." }
+    $remote = "bash <(echo $encoded | base64 -d | gunzip)"
     $psi = New-Object Diagnostics.ProcessStartInfo $Program
     $psi.Arguments = if ($Program -eq 'ssh') { "-o ConnectTimeout=15 $($Settings.feup_user)@$Gnomo `"$remote`"" } else { "-c `"$remote`"" }
     foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = $Environment[$k] }

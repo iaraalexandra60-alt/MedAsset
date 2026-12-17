@@ -492,7 +492,7 @@ contracts: API.md.
   (`type` only) and turns the JSON into a map "department code => open
   and urgent orders", adding zero for the departments PharmaFlow uses
   (`PHARMAFLOW_DEPARTMENT_CODES`) when they are missing from the answer.
-- **Medication-related equipment demand (D026, D027):**
+- **Infusion pump demand (D026, D027):**
   `medication_equipment_demand()` in `src/equipment_demand.php` combines
   `count_department_equipment_by_type()` (one aggregate query, same
   availability rule) with that map, and returns rows with a demand state

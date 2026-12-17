@@ -276,15 +276,15 @@ their own fictional key and need no configuration.
 
 ### PharmaFlow client and dashboard demand section locally (Assignment 3, D026, D027)
 
-The "Medication-related equipment demand" section is the last section of
+The "Infusion pump demand" section is the last section of
 the dashboard (managers only). It follows the contract agreed with
 PharmaFlow (API.md section 5). Without a `'pharmaflow'` section in
 `config/local.php` it shows "The connection to PharmaFlow is not
 configured." and the MedAsset pump counts; no request is made. The real
 PharmaFlow API cannot be reached from the development machine, so local
 checks use the **simulated** PharmaFlow of the tests. Its numbers are
-not real PharmaFlow data, and the dashboard says so ("PharmaFlow
-address: a local test server").
+not real PharmaFlow data, and the dashboard says so ("Simulated
+PharmaFlow data, for testing only.").
 
 From the project root, in Git Bash:
 
@@ -330,7 +330,7 @@ Expected with the development data (checked on 2026-12-17, see
 | `example` | Cardiology 1 of 1, 0, 0; Emergency Department 1 of 1, 0, 0; Intensive Care Unit 2 of 2, 2 open, 1 urgent; Oncology 2 of 2, 1, 0; Radiology 0 of 0, "Not reported by PharmaFlow". No warning |
 | `warning` | Radiology 0 of 0, 2 open, 1 urgent, "No operational pump", and the warning "Radiology: 2 open orders (1 urgent)"; Oncology now 0 |
 | `none` | 0 in every department except Radiology ("Not reported by PharmaFlow") |
-| `unknown` | Below the table: "PharmaFlow also sent department codes that MedAsset does not know: NEU." |
+| `unknown` | Below the table: "PharmaFlow codes not in MedAsset (not shown): NEU." |
 | `invalid` | "PharmaFlow sent a response that MedAsset could not read." and "Not available" in every row |
 | `unavailable` | "PharmaFlow answered with an error." and "Not available" in every row; pump counts still shown |
 | `slow` | After about 3 seconds: "PharmaFlow did not answer within 3 seconds." |
@@ -847,7 +847,7 @@ Additional checks performed on 2026-11-18:
 | AC1.4 Clear explanation of a rejected submission in the interface | `views/report_form.php`, `views/equipment.php` | `FaultReportHttpTest`, `EquipmentDetailHttpTest` | Covered |
 | Section 7.4 Work order list, details, manager and technician actions, approval shown separately | `src/web/handlers.php` (calls the operations), `src/work_orders.php`, `views/work_orders.php`, `views/work_order.php` | `WorkOrderManagerHttpTest`, `WorkOrderTechnicianHttpTest` | Covered by HTML checks. The SPEC defines no list filters, so none were added. |
 | Section 7.5 Dashboard counts, recent reports and indicators, managers only | `src/data/dashboard.php`, `src/dashboard.php`, `views/dashboard.php` (D014) | `DashboardFormattingTest`, `DashboardTest`, `DashboardWorkflowTest`, `DashboardHttpTest` | Covered |
-| Section 11.4 Medication-related equipment demand: pumps from MedAsset, open and urgent orders from PharmaFlow, source, warning, zero (shared departments) vs not reported (RAD) vs not available, unknown codes, failures keep the dashboard, managers only (D026, D027) | `src/integration/pharmaflow.php`, `src/integration/equipment_demand.php`, `src/equipment_demand.php`, `src/data/equipment.php`, `views/dashboard.php` | `EquipmentDemandContractTest`, `PharmaFlowSettingsTest`, `PharmaFlowClientTest`, `MedicationEquipmentDemandTest`, `DashboardDemandHttpTest`, `DashboardHttpTest` | Covered with a **simulated** PharmaFlow only. Real integration test with PharmaFlow, HTTPS certificate verification (no `openssl` in the local PHP builds) and the visual check in a browser are pending |
+| Section 11.4 Infusion pump demand: pumps from MedAsset, open and urgent orders from PharmaFlow, source, warning, zero (shared departments) vs not reported (RAD) vs not available, unknown codes, failures keep the dashboard, managers only (D026, D027) | `src/integration/pharmaflow.php`, `src/integration/equipment_demand.php`, `src/equipment_demand.php`, `src/data/equipment.php`, `views/dashboard.php` | `EquipmentDemandContractTest`, `PharmaFlowSettingsTest`, `PharmaFlowClientTest`, `MedicationEquipmentDemandTest`, `DashboardDemandHttpTest`, `DashboardHttpTest` | Covered with a **simulated** PharmaFlow only. Real integration test with PharmaFlow, HTTPS certificate verification (no `openssl` in the local PHP builds) and the visual check in a browser are pending |
 | T06 | | | **Covered by automated tests (operation and HTTP level).** Compared with the exact criteria: invalid credentials — `AuthenticationHttpTest`; operations not permitted by the matrix in section 8.3, entry by entry — fault reports by managers and technicians, work order screens for healthcare professionals, assignment by technicians and healthcare professionals, start and completion by managers, healthcare professionals and other technicians, approval by technicians and healthcare professionals, dashboard for healthcare professionals and technicians; actions by another technician; reassignment attempts; invalid state transitions — all rejected without changing data; repeated actions preserve timestamps and outcomes. Some refusals are tested at operation level only (for example, approval by a healthcare professional), others also through HTTP. |
 | T07 | | | **Covered by automated tests.** Compared with the exact criteria: inventory labels, department, location and availability — `InventoryHttpTest`, `EquipmentDetailHttpTest`, `EquipmentAvailabilityTest`; dashboard counts and indicators match stored data — `DashboardTest` (known scenario), `DashboardWorkflowTest`, `DashboardHttpTest`; empty indicator datasets display "—" — `DashboardTest`, `DashboardHttpTest`, `DashboardFormattingTest`. These are HTML and value checks; the visual review in a browser is a separate manual check (SPEC.md section 10.2), still pending. |
 | T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). On 2026-11-21 the developer also created a new report in the browser after an approval (report and work order #3 on EQ-0001, after #2 had been approved), with the earlier history preserved, and took #3 through assignment, start, completion and approval (see MANUAL_REVIEW.md). `MaintenanceWorkflowTest` is the operation-level integration test. |

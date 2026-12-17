@@ -22,7 +22,7 @@ use const MedAsset\ROLE_HEALTHCARE_PROFESSIONAL;
 use const MedAsset\ROLE_MAINTENANCE_TECHNICIAN;
 
 /**
- * "Medication-related equipment demand" on the dashboard over HTTP
+ * "Infusion pump demand" on the dashboard over HTTP
  * (SPEC.md section 11.2, D026, D027). The application runs with
  * MEDASSET_ENV=test and asks a SIMULATED PharmaFlow (FakePharmaFlow);
  * no real PharmaFlow data. Requires an empty test database.
@@ -68,8 +68,12 @@ final class DashboardDemandHttpTest extends HttpTestCase
 
         $body = $this->dashboard();
 
-        $this->assertStringContainsString('<h2 id="demand-heading">Medication-related equipment demand</h2>', $body);
-        $this->assertStringContainsString('come from <strong>PharmaFlow</strong>', $body, 'External source identified.');
+        $this->assertStringContainsString('<h2 id="demand-heading">Infusion pump demand</h2>', $body);
+        $this->assertStringContainsString('Pumps from <strong>MedAsset</strong>', $body, 'Local source identified.');
+        $this->assertStringContainsString('Orders from <strong>PharmaFlow</strong>', $body, 'External source identified.');
+        $this->assertStringContainsString('<th scope="col">Operational pumps <span class="muted">(MedAsset)</span></th>', $body);
+        $this->assertStringContainsString('<th scope="col">Open medication orders <span class="muted">(PharmaFlow)</span></th>', $body);
+        $this->assertStringContainsString('Simulated PharmaFlow data, for testing only.', $body);
         $this->assertStringContainsString('Submitted, In preparation or Partially sent', $body);
         $this->assertStringContainsString('data-demand-source="local-test-server"', $body, 'Simulated data is marked as not real.');
         $this->assertStringNotContainsString('data-demand-failure', $body);
@@ -87,6 +91,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $this->assertStringNotContainsString('Fictional medication', $body, 'The medication list is not shown.');
         $this->assertStringNotContainsString('<li>Emergency Department', $body, 'Zero orders and no pump: no warning.');
         $this->assertStringContainsString('not the number of pumps needed at the same time', $body);
+        $this->assertStringNotContainsString('data-not-reported-note', $body, 'Every department reported: no note.');
 
         $requests = self::$pharmaFlow->requests();
         $this->assertCount(1, $requests);
@@ -122,7 +127,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
 
         $body = $this->dashboard();
 
-        $this->assertMatchesRegularExpression('#data-unmatched-departments>\s*PharmaFlow also sent department codes that MedAsset does not know: NEU\.#', $body);
+        $this->assertMatchesRegularExpression('#data-unmatched-departments>\s*PharmaFlow codes not in MedAsset \(not shown\): NEU\.#', $body);
         $this->assertStringNotContainsString('data-department="NEU"', $body);
         $this->assertRow($body, 'ICU', 'Intensive Care Unit', '0', '0', 'reported', '0', false, '0');
         $this->assertRow($body, 'RAD', 'Radiology', '0', '0', 'not_reported', 'Not reported by PharmaFlow', false, '—');
@@ -138,7 +143,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
 
         $this->assertRow($body, 'RAD', 'Radiology', '1', '1', 'not_reported', 'Not reported by PharmaFlow', false, '—');
         $this->assertRow($body, 'CARD', 'Cardiology', '0', '0', 'reported', '0', false, '0');
-        $this->assertStringContainsString('PharmaFlow does not use this department yet', $body);
+        $this->assertStringContainsString('no number was received for this department, which is not the same as zero', $body);
         $this->assertMatchesRegularExpression('#<li>Intensive Care Unit: 1 open order \(1 urgent\)</li>#', $body);
     }
 
@@ -225,7 +230,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $response = $this->signedInClient('other')->get('index.php?page=dashboard');
 
         $this->assertSame(403, $response->status);
-        $this->assertStringNotContainsString('Medication-related equipment demand', $response->body);
+        $this->assertStringNotContainsString('Infusion pump demand', $response->body);
         $this->assertSame([], self::$pharmaFlow->requests());
     }
 
@@ -274,7 +279,6 @@ final class DashboardDemandHttpTest extends HttpTestCase
     {
         $this->assertStringContainsString('data-demand-failure="' . $reason . '"', $body);
         $this->assertStringContainsString('Open medication orders are not available. ' . $message, $body);
-        $this->assertStringContainsString('The rest of the dashboard is not affected.', $body);
         $this->assertStringNotContainsString('data-demand-warning', $body);
         $this->assertStringNotContainsString('data-open-orders="reported"', $body);
     }

@@ -105,21 +105,28 @@ repository.
 |---|---|---|---|---|---|
 | D1 | Open the dashboard | Counts, indicators in hours and minutes or "—", completeness as a percentage, five most recent reports | `DashboardTest`, `DashboardHttpTest` | 2026-11-19: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA 0 h 03 min, downtime 0 h 06 min, 100%, reports #2, #1. 2026-11-21, after approving #3: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA 4 min, downtime 7 min, 100%; the averages were not compared with the stored timestamps in this session. | Done (developer, reported) |
 
-### Medication-related equipment demand (Assignment 3, pending)
+### Infusion pump demand (Assignment 3)
 
 Added on 2026-12-16 (D026), updated for the agreed contract on
-2026-12-17 (D027). Not checked in a browser yet. Use the simulated
-PharmaFlow and its scenarios described in README.md ("PharmaFlow client
-and dashboard demand section locally"); its numbers are not real
-PharmaFlow data. On 2026-12-17 the agent fetched the section by script
-for the scenarios `example`, `warning` and `unavailable` (results in
-README.md); that is not a visual check.
+2026-12-17 (D027). **Manual checks with simulated data:** the developer
+used the simulated PharmaFlow and its scenarios described in README.md
+("PharmaFlow client and dashboard demand section locally"), with the
+development data and a demonstration manager. The numbers are not real
+PharmaFlow data, and no real PharmaFlow request was made.
+
+D3 to D5 were checked in the browser on 2026-12-17, before the texts of
+the section were shortened (same day, title "Infusion pump demand"
+instead of "Medication-related equipment demand"; figures, warnings and
+states unchanged, covered by `DashboardDemandHttpTest`). The phone-sized
+screen was not reported.
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
 | D2 | Manager, no `'pharmaflow'` section in `config/local.php` | Last section says "The connection to PharmaFlow is not configured."; pump counts shown; other sections unchanged | `DashboardHttpTest` | — | Pending |
-| D3 | Manager, scenarios `example` and `warning` | Table of five departments with "N of total" pumps, open and urgent orders (`0` for CARD, ED, ICU, ONC when missing), "Not reported by PharmaFlow" for Radiology in `example`; in `warning`, "No operational pump" and "Radiology: 2 open orders (1 urgent)"; no medication names; source notes and the "local test server" notice; readable on a phone-sized screen | `DashboardDemandHttpTest` | — | Pending |
-| D4 | Manager, scenarios `unavailable`, `slow`, `invalid`, stopped server, wrong key | An information message with the reason; "Not available" in every row; the rest of the dashboard works; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
+| D3 | Manager, simulated scenario `example` | ICU 2 open, 1 urgent; Oncology 1; Cardiology and Emergency Department 0; Radiology "Not reported by PharmaFlow"; no medication names; sources and the simulated-data notice | `DashboardDemandHttpTest` | 2026-12-17: ICU 2 open orders and 1 urgent, Oncology 1, CARD and ED zero, RAD "Not reported by PharmaFlow". | Done (developer, manual, simulated data) |
+| D4 | Manager, simulated scenario `warning` | Radiology 0 operational pumps, 2 open, 1 urgent, red "No operational pump" status and the yellow warning "Radiology: 2 open orders (1 urgent)" | `DashboardDemandHttpTest` | 2026-12-17: Radiology 0 operational pumps, 2 open orders, 1 urgent; yellow warning and red "No operational pump" shown. | Done (developer, manual, simulated data) |
+| D5 | Manager, simulated scenario `unavailable` (HTTP 503) | Error message with the reason; MedAsset pump counts kept; "Not available" for the PharmaFlow figures; the rest of the dashboard works | `DashboardDemandHttpTest` | 2026-12-17: error message shown, local counts kept, external data "Not available". | Done (developer, manual, simulated data) |
+| D6 | Manager, scenarios `slow` and `invalid`, stopped simulated server, wrong key | An information message with the reason; "Not available" in every row; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
 
 ### Access refusals (type the address directly)
 

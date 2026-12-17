@@ -81,7 +81,7 @@ final class DashboardHttpTest extends HttpTestCase
 
         $body = $this->signedInClient('manager')->get('index.php?page=dashboard')->body;
 
-        $this->assertStringContainsString('Medication-related equipment demand', $body);
+        $this->assertStringContainsString('<h2 id="demand-heading">Infusion pump demand</h2>', $body);
         $this->assertStringContainsString('data-demand-failure="not_configured"', $body);
         $this->assertStringContainsString('The connection to PharmaFlow is not configured.', $body);
         $this->assertStringNotContainsString('data-demand-source="local-test-server"', $body);

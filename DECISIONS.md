@@ -1158,6 +1158,12 @@ with at least one relevant open order. Both applications use `ICU`,
   read.
 - **Dashboard:** a new "Urgent orders" column; the warning line adds the
   number of urgent orders. The medication list is not shown.
+- **Shorter texts (same day, after the developer's browser check):**
+  title "Infusion pump demand", headers "Operational pumps" and "Open
+  medication orders", one line naming the two sources, a short notice
+  for simulated data, and the "Not reported by PharmaFlow" note only
+  when a row has that state. It says that no number was received, not
+  that the department does not exist in PharmaFlow.
 - Transport, security, timeout and failure handling are unchanged (D026).
 
 ### Rationale

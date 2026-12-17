@@ -524,7 +524,7 @@ a percentage.
 When an indicator has no eligible records, display "—".
 When a count has no matching records, display 0.
 
-#### Medication-related equipment demand (Assignment 3)
+#### Infusion pump demand (Assignment 3)
 
 The last section of the dashboard combines MedAsset and PharmaFlow
 data; see section 11.4.
@@ -699,7 +699,7 @@ describes the agreed decisions and the contracts still to be agreed.
 Status on the `assignment-3` branch (not deployed): the data
 prerequisites (section 11.3), the API infrastructure with the technical
 endpoint `GET /api/v1/status`, `GET /api/v1/equipment`, and the
-dashboard section "Medication-related equipment demand" (section 11.4)
+dashboard section "Infusion pump demand" (section 11.4)
 with a client for PharmaFlow's `GET /api/v1/equipment-demand` are
 implemented. Both contracts were agreed with PharmaFlow on 2026-12-17.
 No feature below is complete yet: MedAsset is not deployed and no real
@@ -734,10 +734,10 @@ Rules:
 The test and development databases use this structure (2026-12-15).
 The production database has not been migrated yet.
 
-### 11.4. Medication-related equipment demand (implemented, agreed contract)
+### 11.4. Infusion pump demand (implemented, agreed contract)
 
 A section of the manager dashboard (section 7.5), titled
-"Medication-related equipment demand". Only Clinical Engineering
+"Infusion pump demand". Only Clinical Engineering
 Managers see it (same permission as the dashboard); PharmaFlow is called
 only after that check.
 
@@ -764,7 +764,7 @@ order figures have three distinct cases:
 |---|---|
 | PharmaFlow sent numbers for the department | The numbers |
 | PharmaFlow answered without a department that it uses (`ICU`, `CARD`, `ED`, `ONC`) | `0` open and `0` urgent orders |
-| PharmaFlow answered without a department it does not use yet (`RAD`) | "Not reported by PharmaFlow" (not zero, no warning) |
+| PharmaFlow answered without a department not confirmed in PharmaFlow (`RAD`) | "Not reported by PharmaFlow" (not zero, no warning) |
 | PharmaFlow data could not be obtained | "Not available" in every row, and a message with the reason |
 
 Department codes sent by PharmaFlow that MedAsset does not know are
@@ -785,4 +785,4 @@ Limitations:
 - MedAsset cannot check how PharmaFlow counts orders; it relies on the
   agreed meaning of "open".
 - When the configured PharmaFlow address is a local test server, the
-  section says that the numbers are not real PharmaFlow data.
+  section says "Simulated PharmaFlow data, for testing only."

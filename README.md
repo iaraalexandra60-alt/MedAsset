@@ -608,6 +608,13 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Full suite at commit `e8cc69c` (2026-12-18, Git Bash, clean tree):
+PHP 8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both
+`OK (623 tests, 3157 assertions)`, exit code 0; `medasset_test` had no
+rows afterwards. Evidence: `MedAsset_entrega	est-evidence6-12-18_full-suite-e8cc69c\`.
+Production unchanged (`migration_001`); POST `/api/v1/fault-reports` not
+routed.
+
 Assignment 3, migration 002 tooling (2026-12-18): development database
 migrated with `deploy/migrate_development.ps1` (backup proven
 restorable, every row and the Must have data unchanged: PASSED);

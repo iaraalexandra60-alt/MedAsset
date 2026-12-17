@@ -608,6 +608,23 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, read-only production pre-check `deploy/feup_a3_precheck.php`
+(2026-12-17, Git Bash), DEPLOYMENT.md phase S. Tested only against
+temporary schemas of `medasset_test` with fictional data; not run on the
+server yet:
+
+| Run | Result |
+|---|---|
+| PHP 8.3.36 + PHPUnit 12.5.44 | `OK (577 tests, 3005 assertions)`, exit code 0 |
+| PHP 8.5.12 + PHPUnit 13.4.7 | `OK (577 tests, 3005 assertions)`, exit code 0 |
+
+New tests: `ProductionPrecheckTest` (9: Assignment 2 structure
+compatible, unknown departments and equipment names listed, agreement
+with migration 001, missing or partial schema, no changes, invalid
+schema names, name lists equal to migration 001, printed report without
+connection details, usage message). After the runs, `medasset_test` had
+no rows.
+
 Assignment 3, agreed `GET /api/v1/equipment-demand` contract and the
 "Urgent orders" column (2026-12-17, Git Bash). All PharmaFlow answers
 were **simulated**; no request reached the real PharmaFlow (the FEUP

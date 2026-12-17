@@ -188,7 +188,10 @@ Known department without infusion pumps, `GET .../equipment?department=RAD&type=
 **Meaning.** For each department, the number of **open medication
 orders that need an infusion pump**, and how many of them are urgent.
 Open means the PharmaFlow states **Submitted**, **In preparation** and
-**Partially sent** (`counted_statuses` in the answer).
+**Partially sent** (`counted_statuses` in the answer). The number of open
+orders is **not** the number of pumps needed at the same time: one pump
+can serve several orders one after another, and MedAsset does not
+estimate simultaneous needs.
 
 **Request** (all departments in one request)
 

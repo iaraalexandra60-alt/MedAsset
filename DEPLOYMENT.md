@@ -24,7 +24,8 @@ copied with FileZilla (SFTP) or `scp`. Passwords are typed only on the
 server and are never copied from or into the local project.
 
 **Never transferred:** `tests/`, `tools/`, `deploy/` (except the
-diagnostic page in step 4), `config/local*` files from the local project,
+diagnostic page in step 4 and the temporary pre-check script of phase
+S), `config/local*` files from the local project,
 `config/local.demo-accounts.txt`, `.git/`, `phpunit.xml`, the Markdown
 documents, and the local-only scripts `database/setup/create_local_databases.sql`,
 `setup_local_databases.ps1`, `check_connection.php`,
@@ -326,6 +327,52 @@ Key rules for every phase:
   `curl -H @file`.
 - Print lengths or "match/differ", never values.
 
+### Phase S - Server checks (read-only)
+
+Goal: confirm, before any change, that the server can make and restore
+a backup and that migration 001 can convert the production data. Nothing
+is changed except a temporary copy of the check script in the home
+folder, removed at the end.
+
+1. Copy the local file `deploy/feup_a3_precheck.php` with FileZilla to
+   the home folder (`~`, **not** `public_html`). Local:
+   `sha256sum deploy/feup_a3_precheck.php`.
+2. In the SSH session:
+
+   ```
+   sha256sum ~/feup_a3_precheck.php
+   php -v | head -1; php -m | grep -i '^pdo_pgsql$'
+   pg_dump --version; pg_restore --version; psql --version
+   curl --version | head -1
+   df -h ~ | tail -1
+   du -sh ~/medasset_app ~/public_html/medasset
+   umask
+   cd ~ && stat -c '%a %n' . medasset_app medasset_app/config medasset_app/logs public_html public_html/medasset medasset_app/config/* public_html/medasset/*
+   find ~/medasset_app ~/public_html/medasset ! -user "$(whoami)" | wc -l
+   ls -d ~/medasset_app_a3 ~/medasset_backups ~/.medasset-keys 2>&1
+   ls ~/medasset_app/database/setup/
+   php ~/feup_a3_precheck.php ~/medasset_app
+   rm ~/feup_a3_precheck.php
+   ```
+
+| Command | Purpose | Expected |
+|---|---|---|
+| `sha256sum` | The uploaded script is the reviewed one | Same hash as the local file |
+| `php -v`, `php -m` | The command-line PHP can run the scripts and reach PostgreSQL | 8.3.x; `pdo_pgsql` |
+| `pg_dump`, `pg_restore`, `psql` | Backup tools exist and support the server version | Version 17 or later (server 17.12). Missing or older: **stop** |
+| `curl --version` | `curl -H @file` (phase 6) needs 7.55 or later | 7.55 or later |
+| `df -h`, `du -sh` | Space for the backups and the second private folder | Free space well above the size of both folders plus the schema size |
+| `umask` | New files private by default | `0077` or `0022` (the procedure sets modes explicitly) |
+| `stat` | Current modes | `700` for `.`, `medasset_app`, `config`, `logs`; `600` for the configuration files; `755`/`644` under `public_html/medasset` |
+| `find ... ! -user` | Every file belongs to the developer | `0` |
+| `ls -d` | No leftovers of an earlier attempt | "No such file or directory" for all three |
+| `ls .../setup/` | Which setup and reset scripts are deployed | Recorded (the old reset script must be replaced, phase 5) |
+| `feup_a3_precheck.php` | PostgreSQL version, schema owner and rights, structure, row counts, schema size, values migration 001 cannot convert | `Structure: assignment2`, owner and create `yes`, unknown departments and names `none`, `Migration 001 compatible: yes` |
+
+The script prints no host, database name, user or password, and runs in
+a READ ONLY transaction. Send the developer's output to the agent
+without the user name. **Any "NO", "missing" or unknown value: stop.**
+
 ### Phase 0 - Local preparation
 
 1. Local: `git status` clean on `assignment-3`, full suite passed on both
@@ -407,19 +454,33 @@ Two keys, one per direction (API.md section 1):
    pg_dump -h <database host> -p 5432 -U <database user> -d <database name> -n medasset -Fc -W -f "$F" && chmod 600 "$F" && sha256sum "$F"
    ```
 
-5. Restore check without touching the database: the archive must list
-   the schema, the four tables and the same row counts as step 3:
+5. Quick check on the server: the archive lists the schema, the four
+   tables and the same row counts as step 3:
 
    ```
    pg_restore -l "$F" | grep -E 'SCHEMA|TABLE '
    pg_restore --data-only -f - "$F" | awk '/^COPY /{t=$2;n=0;next} /^\\\.$/{print t, n; t=""; next} t!=""{n++}'
    ```
 
-   Optional, stronger check: copy the dump to the development computer
-   and restore it into a temporary local database
-   (`createdb medasset_restore_check`, `pg_restore -d medasset_restore_check "$F"`),
-   compare the counts, then drop that database and delete the copy. Never
-   restore it into `medasset_dev` or `medasset_test`.
+6. **Mandatory: full restore in an isolated environment.** No migration
+   of production until this step passes. The isolated environment is a
+   temporary database on the development computer (PostgreSQL 18.7,
+   which restores dumps of PostgreSQL 17), never `medasset_dev` or
+   `medasset_test`:
+   - copy the dump with `scp` into a folder **outside OneDrive and the
+     repository** (for example `%LOCALAPPDATA%\medasset-restore-check`),
+     and check its SHA-256 against the server;
+   - `createdb medasset_restore_check`, then
+     `pg_restore --no-owner --no-privileges -d medasset_restore_check <dump>`:
+     no error;
+   - compare the row counts of the four tables with step 3;
+   - rehearse migration 001 on the restored copy (dry run, then real),
+     with a local script prepared before this phase, and check the
+     counts again;
+   - drop `medasset_restore_check` and delete the dump copy and its
+     folder; record the results (no data) in the execution record.
+
+   If any step fails: stop, the production migration does not start.
 
 ### Phase 3 - Maintenance window and migration
 

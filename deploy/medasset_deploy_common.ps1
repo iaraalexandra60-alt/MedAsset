@@ -188,12 +188,20 @@ function Invoke-GnomoScript($Settings, [string]$Script, [string]$InputFile, [str
     return @{ exit = $process.ExitCode; info = $info; messages = $messages; stdout = $(if ($OutputFile) { $null } else { $outTask.Result }) }
 }
 
+# Latest backup manifest: a2-db-<time>.json (Assignment 2 structure) or
+# db-<time>.json (later structures), by the time of the backup.
 function Get-LatestManifest {
-    $file = Get-ChildItem $BackupDir -Filter 'a2-db-*.json' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-    if (-not $file) { return $null }
-    $m = Get-Content $file.FullName -Raw | ConvertFrom-Json
-    $m | Add-Member -NotePropertyName manifest_path -NotePropertyValue $file.FullName -Force
-    return $m
+    $files = Get-ChildItem $BackupDir -Filter '*.json' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^(a2-)?db-\d{8}T\d{6}Z\.json$' }
+    $latest = $null
+    foreach ($file in $files) {
+        $m = Get-Content $file.FullName -Raw | ConvertFrom-Json
+        if (-not $latest -or "$($m.taken_utc)" -gt "$($latest.taken_utc)") {
+            $m | Add-Member -NotePropertyName manifest_path -NotePropertyValue $file.FullName -Force
+            $latest = $m
+        }
+    }
+    return $latest
 }
 
 # Asks a value once and keeps it in connection.json (not secret).
@@ -211,3 +219,40 @@ function Write-RemoteResult($Result) {
     foreach ($line in $Result.messages) { "  server: $line" }
     foreach ($k in $Result.info.Keys) { "  $k = $($Result.info[$k])" }
 }
+
+# Fingerprints of WHOLE rows ("name|rows|md5") of the listed tables, for
+# migrations that do not change those tables (migration 002, D028).
+$Assignment3Tables = 'departments', 'users', 'equipment', 'fault_reports', 'work_orders'
+function Get-TableFingerprintSql([string]$Schema = 'medasset', [string[]]$Tables = $Assignment3Tables) {
+    $q = '"' + $Schema + '"'
+    $parts = foreach ($t in $Tables) {
+        $key = if ($t -eq 'departments') { 'code' } else { 'id' }
+        "SELECT '$t', count(*), md5(coalesce(string_agg(t::text, E'\n' ORDER BY t.$key), '')) FROM $q.$t t"
+    }
+    return ($parts -join "`nUNION ALL ") + ';'
+}
+
+# Structure of the MedAsset schema, read-only: assignment2, migration_001
+# (published Assignment 3) or current (migration 002, D028).
+$StructureSql = "SELECT CASE WHEN to_regclass('medasset.external_fault_reports') IS NOT NULL THEN 'current' WHEN to_regclass('medasset.departments') IS NOT NULL THEN 'migration_001' ELSE 'assignment2' END;"
+
+# Fingerprint SQL and the data sets compared, by structure. For the
+# Assignment 3 structures every row of every table is compared.
+function Get-StructureFingerprintSql([string]$Structure, [string]$Schema = 'medasset') {
+    switch ($Structure) {
+        'assignment2' { return Get-FingerprintSql -Schema $Schema }
+        'migration_001' { return Get-TableFingerprintSql $Schema }
+        'current' { return (Get-TableFingerprintSql $Schema).TrimEnd(';') + "`nUNION ALL SELECT 'external_fault_reports', count(*), md5(coalesce(string_agg(t::text, E'\n' ORDER BY t.fault_report_id), '')) FROM `"$Schema`".external_fault_reports t;" }
+        default { throw "Unknown structure $Structure" }
+    }
+}
+function Get-StructureSets([string]$Structure) {
+    switch ($Structure) {
+        'assignment2' { return @('users', 'fault_reports', 'work_orders', 'equipment_core', 'equipment_departments', 'equipment') }
+        'migration_001' { return $Assignment3Tables }
+        'current' { return $Assignment3Tables + 'external_fault_reports' }
+    }
+}
+# File names: a2-db-/a2-code- for the Assignment 2 structure (as before),
+# db-/code- for later structures.
+function Get-BackupPrefix([string]$Structure) { if ($Structure -eq 'assignment2') { return 'a2-' } return '' }

@@ -215,20 +215,23 @@ function Get-VerifyScript {
     return @'
 set -e
 umask 077
-K="$HOME/.medasset-keys"; N="$HOME/medasset_app_a3"; U="https://gnomo.fe.up.pt/~$(whoami)/medasset"
+K="$HOME/.medasset-keys"; U="https://gnomo.fe.up.pt/~$(whoami)/medasset"
+# The private folder the published application uses (app_root.php).
+N="$(php -r 'echo require getenv("HOME")."/public_html/medasset/app_root.php";')"
+echo "active_folder=$(basename "$N")" >&2
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 printf 'X-API-Key: %s\n' "$(cat "$K/incoming.key")" > "$T/in.h"
 printf 'X-API-Key: %s\n' "$(cat "$K/outgoing.key")" > "$T/out.h"
 c() { curl -s -o "$T/body" -w '%{http_code}' --max-time 10 "$@" || echo 000; }
 echo "web_sign_in_page=$(c "$U/") (password field: $(grep -c 'name="password"' "$T/body" || true))" >&2
-echo "web_private_config_url=$(c "https://gnomo.fe.up.pt/~$(whoami)/medasset_app_a3/config/local.production.php")" >&2
+echo "web_private_config_url=$(c "https://gnomo.fe.up.pt/~$(whoami)/$(basename "$N")/config/local.production.php")" >&2
 echo "api_status_without_key=$(c "$U/api/v1/status")" >&2
 echo "api_status_with_key=$(c -H @"$T/in.h" "$U/api/v1/status")" >&2
 echo "api_status_path_info=$(c -H @"$T/in.h" "$U/api.php/v1/status")" >&2
 s="$(c -H @"$T/in.h" "$U/api/v1/equipment?department=ICU&type=infusion_pump")"
 echo "api_equipment_icu=$s $(php -r '$j=json_decode((string)file_get_contents($argv[1]),true); echo isset($j["counts"]["total"]) ? "total ".$j["counts"]["total"].", available ".$j["counts"]["available"] : "not the expected JSON";' "$T/body")" >&2
 echo "api_unknown_department=$(c -H @"$T/in.h" "$U/api/v1/equipment?department=NEU")" >&2
-PF="$(php -r '$c=require getenv("HOME")."/medasset_app_a3/config/local.production.php"; echo $c["pharmaflow"]["base_url"] ?? "";')"
+PF="$(php -r '$c=require $argv[1]; echo $c["pharmaflow"]["base_url"] ?? "";' "$N/config/local.production.php")"
 s="$(c -H @"$T/out.h" "$PF/equipment-demand?type=infusion_pump")"
 echo "pharmaflow_equipment_demand=$s $(php -r '$j=json_decode((string)file_get_contents($argv[1]),true); echo is_array($j) && ($j["type"] ?? "")==="infusion_pump" ? "type infusion_pump, departments ".count($j["departments"] ?? [])." , total_open_orders ".($j["total_open_orders"] ?? "?") : "not the expected JSON";' "$T/body")" >&2
 cd "$N"
@@ -399,7 +402,7 @@ switch ($Step) {
 if ($Step -in 'publish', 'verify' -and $result.exit -eq 0) {
     $evaluation = Test-VerifyResult $result.info (Get-LatestManifest)
     $pfStatus = "$($result.info['pharmaflow_equipment_demand'])"
-    $keep = 'release_public', 'config', 'htaccess', 'web_status', 'public_files'
+    $keep = 'release_public', 'config', 'htaccess', 'web_status', 'public_files', 'active_folder'
     foreach ($k in @($result.info.Keys)) { if ($k -notin $keep) { $result.info.Remove($k) } }
     Write-RemoteResult $result
     Write-VerifyVerdict $evaluation $pfStatus

@@ -43,9 +43,6 @@ Assert-PrivateFolder $BackupDir
 New-Item -ItemType Directory -Force $BackupDir | Out-Null
 
 $ts = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
-$dump = Join-Path $BackupDir "a2-db-$ts.dump"
-$manifestFile = Join-Path $BackupDir "a2-db-$ts.json"
-$localCode = Join-Path $BackupDir "a2-code-$ts-without-config.tar.gz"
 $tunnelLog = Join-Path $DeployDir 'tunnel.log'
 
 $secure = Read-Host 'Database password (hidden, kept only in memory while this script runs)' -AsSecureString
@@ -66,7 +63,14 @@ try {
     "PostgreSQL server: $($info[0]); read-only session: $($info[1]); configured user: $(if ($info[2] -eq 't') { 'yes' } else { 'NO' })"
     if ($info[1] -ne 'on' -or $info[2] -ne 't') { throw 'Unexpected session. Nothing was done.' }
 
-    $before = ConvertTo-Fingerprints (Invoke-Psql $TunnelPort $settings.db_user $settings.db_name (Get-FingerprintSql) -ReadOnly)
+    # Structure first: it decides the fingerprints and the file names.
+    $structure = "$(Invoke-Psql $TunnelPort $settings.db_user $settings.db_name $StructureSql -ReadOnly)"
+    "Structure: $structure"
+    $prefix = Get-BackupPrefix $structure
+    $dump = Join-Path $BackupDir "${prefix}db-$ts.dump"
+    $manifestFile = Join-Path $BackupDir "${prefix}db-$ts.json"
+    $localCode = Join-Path $BackupDir "${prefix}code-$ts-without-config.tar.gz"
+    $before = ConvertTo-Fingerprints (Invoke-Psql $TunnelPort $settings.db_user $settings.db_name (Get-StructureFingerprintSql $structure) -ReadOnly)
     'Rows: ' + (($before.Keys | ForEach-Object { "$_ $($before[$_].rows)" }) -join ', ')
 
     'Creating the database dump (read-only)...'
@@ -77,7 +81,7 @@ try {
     Remove-Item Env:PGOPTIONS
     if ($code -ne 0) { throw ('pg_dump failed: ' + (($out | Select-Object -First 1) -replace '"[^"]*"', '"..."')) }
 
-    $after = ConvertTo-Fingerprints (Invoke-Psql $TunnelPort $settings.db_user $settings.db_name (Get-FingerprintSql) -ReadOnly)
+    $after = ConvertTo-Fingerprints (Invoke-Psql $TunnelPort $settings.db_user $settings.db_name (Get-StructureFingerprintSql $structure) -ReadOnly)
     $changed = Compare-Fingerprints $before $after @($before.Keys)
     if ($changed.Count -gt 0) { throw ('Data changed during the dump (' + ($changed -join ', ') + '). Run the backup again.') }
     'Data unchanged during the dump: yes'
@@ -101,16 +105,19 @@ set -e
 umask 077
 B="`$HOME/medasset_backups"
 mkdir -p "`$B" && chmod 700 "`$B"
-d="`$B/a2-db-$ts.dump"; c="`$B/a2-code-$ts.tar.gz"
+d="`$B/${prefix}db-$ts.dump"; c="`$B/${prefix}code-$ts.tar.gz"
+# Every application folder that exists (medasset_app_a3 since the
+# Assignment 3 publication) and the public folder.
+dirs="medasset_app"; [ -d "`$HOME/medasset_app_a3" ] && dirs="`$dirs medasset_app_a3"; dirs="`$dirs public_html/medasset"
 if [ -e "`$d" ] || [ -e "`$c" ]; then echo "error=backup files already exist" >&2; exit 3; fi
 cat > "`$d"
 echo "server_dump_sha256=`$(sha256sum "`$d" | cut -d' ' -f1)" >&2
-tar -C "`$HOME" -czf "`$c" medasset_app public_html/medasset
+tar -C "`$HOME" -czf "`$c" `$dirs
 echo "server_code_sha256=`$(sha256sum "`$c" | cut -d' ' -f1)" >&2
 echo "server_code_entries=`$(tar -tzf "`$c" | wc -l)" >&2
 echo "server_folder_mode=`$(stat -c %a "`$B")" >&2
 echo "server_file_modes=`$(stat -c %a "`$d" "`$c" | sort -u | tr '\n' ' ')" >&2
-tar -C "`$HOME" -czf - --exclude=medasset_app/config medasset_app public_html/medasset
+tar -C "`$HOME" -czf - --exclude=medasset_app/config --exclude=medasset_app_a3/config `$dirs
 "@
 $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($remote -replace "`r", '')))
 'Copying the dump to gnomo and backing up the code. Type your FEUP password below if ssh asks for it.'
@@ -131,7 +138,7 @@ if ($process.ExitCode -ne 0) {
     throw ('The SSH session failed' + $(if ($remoteInfo['error']) { ': ' + $remoteInfo['error'] } else { ' (FEUP password or connection).' }) + ' The local dump is kept.')
 }
 $localEntries = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Measure-Object).Count
-$configInLocal = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Where-Object { $_ -like 'medasset_app/config/*' } | Measure-Object).Count
+$configInLocal = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Where-Object { $_ -match '^medasset_app(_a3)?/config/' } | Measure-Object).Count
 
 $results = [ordered]@{
     'Server copy of the dump equals the local dump (SHA-256)' = ($remoteInfo['server_dump_sha256'] -eq $dumpSha)
@@ -150,13 +157,14 @@ $results.GetEnumerator() | ForEach-Object { '{0}: {1}' -f $_.Key, $(if ($_.Value
     dump_sha256 = $dumpSha
     server_dump_sha256 = $remoteInfo['server_dump_sha256']
     fingerprints = $before
-    server_code_file = "~/medasset_backups/a2-code-$ts.tar.gz"
+    structure = $structure
+    server_code_file = "~/medasset_backups/${prefix}code-$ts.tar.gz"
     server_code_sha256 = $remoteInfo['server_code_sha256']
     server_code_entries = [int]$remoteInfo['server_code_entries']
     local_code_file = Split-Path $localCode -Leaf
     local_code_sha256 = Get-Sha256 $localCode
     local_code_entries = $localEntries
-    local_code_excludes = 'medasset_app/config'
+    local_code_excludes = 'medasset_app/config, medasset_app_a3/config'
 } | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $manifestFile
 if ($results.Values -contains $false) { 'Backup: FAILED (see the lines above).'; exit 1 }
 'Backup: PASSED. Files in ' + $BackupDir + ' and ~/medasset_backups on gnomo. Next: deploy\restore_rehearsal.ps1'

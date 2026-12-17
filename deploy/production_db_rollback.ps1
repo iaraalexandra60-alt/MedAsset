@@ -1,5 +1,6 @@
-# MedAsset - database rollback of the Assignment 3 migration
-# (DEPLOYMENT.md, phase 7). The same method was rehearsed by
+# MedAsset - database rollback of a migration (DEPLOYMENT.md, phase 7):
+# migration 001 (back to Assignment 2) or migration 002 (back to the
+# published Assignment 3, migration_001), as recorded in the backup. The same method was rehearsed by
 # restore_rehearsal.ps1 (step 7). Only with the developer's decision and
 # with the application hidden (publish_a3.ps1 -Step hide).
 #
@@ -10,8 +11,8 @@
 #  3. restores the dump in one transaction (schema medasset again, owned
 #     by the configured user, with its rights);
 #  4. checks that every table equals the backup (rows and md5), and that
-#     the structure is the Assignment 2 one.
-# Then: publish_a3.ps1 -Step restore-application -DatabaseRestored.
+#     the structure is the one of the backup.
+# Then: publish_a3.ps1 (or publish_002.ps1) -Step restore-application -DatabaseRestored.
 #
 # Usage (PowerShell, VPN connected):
 #   powershell -ExecutionPolicy Bypass -File deploy\production_db_rollback.ps1 [-Dump <file>]
@@ -72,17 +73,20 @@ try {
         }
     } else {
         'Restore: OK (one transaction).'
-        $prints = ConvertTo-Fingerprints (Invoke-Psql $port $user $database (Get-FingerprintSql) -ReadOnly)
-        $differ = Compare-Fingerprints $m.fingerprints $prints @('users', 'fault_reports', 'work_orders', 'equipment_core', 'equipment_departments', 'equipment')
+        $structure = if ($m.structure) { "$($m.structure)" } else { 'assignment2' }
+        $prints = ConvertTo-Fingerprints (Invoke-Psql $port $user $database (Get-StructureFingerprintSql $structure) -ReadOnly)
+        $differ = Compare-Fingerprints $m.fingerprints $prints (Get-StructureSets $structure)
         if ($differ.Count -eq 0) { 'Data equal to the backup: yes (' + (($prints.Keys | ForEach-Object { "$_ $($prints[$_].rows)" }) -join ', ') + ')' }
         else { $failed = $true; 'Data equal to the backup: NO (' + ($differ -join ', ') + ')' }
-        $columns = Invoke-Psql $port $user $database "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'medasset' AND table_name = 'equipment' AND column_name = 'department'"
-        $migrated = Invoke-Psql $port $user $database "SELECT count(*) FROM pg_tables WHERE schemaname = 'medasset' AND tablename IN ('departments', 'schema_migrations')"
-        if ($columns -eq '1' -and $migrated -eq '0') { 'Structure: Assignment 2.' } else { $failed = $true; 'Structure: NOT the Assignment 2 one.' }
+        $now = "$(Invoke-Psql $port $user $database $StructureSql -ReadOnly)"
+        $versions = if ($now -ne 'assignment2') { "$(Invoke-Psql $port $user $database "SELECT coalesce(string_agg(version, ',' ORDER BY version), '') FROM medasset.schema_migrations" -ReadOnly)" } else { '' }
+        $expectedVersions = @{ assignment2 = ''; migration_001 = '001_departments_and_equipment_types'; current = '001_departments_and_equipment_types,002_external_fault_reports' }[$structure]
+        if ($now -eq $structure -and ($structure -eq 'assignment2' -or $versions -eq $expectedVersions)) { "Structure: $structure (as in the backup)." }
+        else { $failed = $true; "Structure: NOT the one of the backup ($now)." }
     }
 } finally {
     Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     if ($tunnel) { Stop-MedAssetTunnel $tunnel $tunnelLog }
 }
 if ($failed) { 'Database rollback: FAILED.'; exit 1 }
-'Database rollback: PASSED. Next: publish_a3.ps1 -Step restore-application -DatabaseRestored'
+'Database rollback: PASSED. Next: -Step restore-application -DatabaseRestored (publish_a3.ps1 after migration 001, publish_002.ps1 after migration 002)'

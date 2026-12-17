@@ -61,7 +61,7 @@ try {
         entries = $entries.Count
     }
     $info | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $DeployDir "release-$commit.json")
-    "Release $commit: $($privateFiles.Count) private files + SHA256SUMS, $($publicFiles.Count) public files ($($entries.Count) files in the package)."
+    "Release ${commit}: $($privateFiles.Count) private files + SHA256SUMS, $($publicFiles.Count) public files ($($entries.Count) files in the package)."
     "Package: $package"
     "SHA-256: $($info.package_sha256)"
 } finally {

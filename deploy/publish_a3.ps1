@@ -188,9 +188,13 @@ if [ -f "$N/.migrated-at" ] && [ "@@DB_RESTORED@@" != 1 ]; then
 fi
 CODE="$B/a2-code-@@BACKUP_TS@@.tar.gz"
 [ -s "$CODE" ] || { echo "error=code backup a2-code-@@BACKUP_TS@@.tar.gz not found" >&2; exit 3; }
-tar -tzf "$CODE" public_html/medasset/index.php >/dev/null 2>&1 || { echo "error=the code backup has no public index.php" >&2; exit 3; }
+# A backup taken while the application was hidden has no public index.php:
+# the original one was kept by -Step hide as index.php.a2.
+tar -tzf "$CODE" public_html/medasset/index.php >/dev/null 2>&1 || [ -f "$B/index.php.a2" ] || { echo "error=no Assignment 2 index.php in the code backup or in medasset_backups" >&2; exit 3; }
 rm -f "$P/index.php" "$P/api.php" "$P/.htaccess"
 tar -C "$H" -xzf "$CODE" public_html/medasset
+[ -f "$P/index.php" ] || cp "$B/index.php.a2" "$P/index.php"
+chmod 644 "$P/index.php"
 [ -f "$N/.migrated-at" ] && mv "$N/.migrated-at" "$N/.migrated-at.rolled-back-$(date -u +%Y%m%dT%H%M%SZ)" || true
 echo "state=Assignment 2 application restored" >&2
 echo "app_root_points_to=$(php -r 'echo basename(require getenv("HOME")."/public_html/medasset/app_root.php");')" >&2

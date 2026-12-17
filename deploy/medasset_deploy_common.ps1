@@ -179,7 +179,7 @@ function Invoke-GnomoScript($Settings, [string]$Script, [string]$InputFile, [str
     $info = [ordered]@{}; $messages = @()
     foreach ($line in ($errTask.Result -split "`n")) {
         $line = $line.TrimEnd("`r")
-        if ($line -match '^([a-z_]+)=(.*)$') { $info[$Matches[1]] = $Matches[2].Trim() } elseif ($line.Trim()) { $messages += $line }
+        if ($line -match '^([a-z0-9_]+)=(.*)$') { $info[$Matches[1]] = $Matches[2].Trim() } elseif ($line.Trim()) { $messages += $line }
     }
     return @{ exit = $process.ExitCode; info = $info; messages = $messages; stdout = $(if ($OutputFile) { $null } else { $outTask.Result }) }
 }

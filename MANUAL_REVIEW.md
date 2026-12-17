@@ -107,15 +107,19 @@ repository.
 
 ### Medication-related equipment demand (Assignment 3, pending)
 
-Added on 2026-12-16 (D026). Not checked yet. Use the simulated PharmaFlow
-described in README.md ("PharmaFlow client and dashboard demand section
-locally"); its numbers are not real PharmaFlow data.
+Added on 2026-12-16 (D026), updated for the agreed contract on
+2026-12-17 (D027). Not checked in a browser yet. Use the simulated
+PharmaFlow and its scenarios described in README.md ("PharmaFlow client
+and dashboard demand section locally"); its numbers are not real
+PharmaFlow data. On 2026-12-17 the agent fetched the section by script
+for the scenarios `example`, `warning` and `unavailable` (results in
+README.md); that is not a visual check.
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
 | D2 | Manager, no `'pharmaflow'` section in `config/local.php` | Last section says "The connection to PharmaFlow is not configured."; pump counts shown; other sections unchanged | `DashboardHttpTest` | — | Pending |
-| D3 | Manager, simulated answer ICU 3, RAD 2, CARD 0 | Table of five departments with "N of total" pumps, 3 / 2 / 0, "Not reported by PharmaFlow" for ED and ONC, "No operational pump" and a warning for Radiology, source notes and the "local test server" notice; readable on a phone-sized screen | `DashboardDemandHttpTest` | — | Pending |
-| D4 | Manager, simulated 503, slow answer, invalid JSON, stopped server, wrong key | An information message with the reason; "Not available" in every row; the rest of the dashboard works; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
+| D3 | Manager, scenarios `example` and `warning` | Table of five departments with "N of total" pumps, open and urgent orders (`0` for CARD, ED, ICU, ONC when missing), "Not reported by PharmaFlow" for Radiology in `example`; in `warning`, "No operational pump" and "Radiology: 2 open orders (1 urgent)"; no medication names; source notes and the "local test server" notice; readable on a phone-sized screen | `DashboardDemandHttpTest` | — | Pending |
+| D4 | Manager, scenarios `unavailable`, `slow`, `invalid`, stopped server, wrong key | An information message with the reason; "Not available" in every row; the rest of the dashboard works; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
 
 ### Access refusals (type the address directly)
 

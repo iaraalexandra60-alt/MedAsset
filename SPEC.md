@@ -698,17 +698,17 @@ describes the agreed decisions and the contracts still to be agreed.
 
 Status on the `assignment-3` branch (not deployed): the data
 prerequisites (section 11.3), the API infrastructure with the technical
-endpoint `GET /api/v1/status`, `GET /api/v1/equipment` with a
-provisional contract, and the dashboard section "Medication-related
-equipment demand" (section 11.4) with a client for a provisional
-PharmaFlow contract are implemented. No feature below is complete yet:
-the contracts are not agreed and no real call between the two
-applications has been made.
+endpoint `GET /api/v1/status`, `GET /api/v1/equipment`, and the
+dashboard section "Medication-related equipment demand" (section 11.4)
+with a client for PharmaFlow's `GET /api/v1/equipment-demand` are
+implemented. Both contracts were agreed with PharmaFlow on 2026-12-17.
+No feature below is complete yet: MedAsset is not deployed and no real
+call between the two applications has been made.
 
 | Priority | Feature | Status |
 |---|---|---|
-| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | In progress: endpoint implemented locally with a provisional contract (API.md section 4); not agreed with PharmaFlow, not deployed |
-| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | In progress: client and dashboard section implemented locally (section 11.4) with a provisional contract (API.md section 5); tested only with a simulated PharmaFlow; real integration test pending |
+| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | In progress: contract agreed (API.md section 4); endpoint implemented locally, not deployed |
+| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | In progress: contract agreed (API.md section 5); client and dashboard section implemented locally (section 11.4); tested only with a simulated PharmaFlow; real integration test pending |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
 | Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |
 
@@ -734,7 +734,7 @@ Rules:
 The test and development databases use this structure (2026-12-15).
 The production database has not been migrated yet.
 
-### 11.4. Medication-related equipment demand (implemented, provisional contract)
+### 11.4. Medication-related equipment demand (implemented, agreed contract)
 
 A section of the manager dashboard (section 7.5), titled
 "Medication-related equipment demand". Only Clinical Engineering
@@ -747,6 +747,9 @@ For every MedAsset department, ordered by name, it shows:
   pending work order (section 5.7), shown as "N of total";
 - open medication orders that need an infusion pump, from PharmaFlow:
   orders in the Submitted, In preparation or Partially sent state;
+- urgent orders, from PharmaFlow: how many of those open orders are
+  urgent (never more than the open orders). The list of medications
+  sent by PharmaFlow is not shown;
 - a status: "No operational pump" when the department has at least one
   open order and no operational infusion pump.
 
@@ -754,12 +757,14 @@ Departments with such a warning are also listed in a warning message
 above the table. The section says which figures come from MedAsset and
 which from PharmaFlow.
 
-The open-orders figure has three distinct cases:
+PharmaFlow lists only departments with at least one open order. The
+order figures have three distinct cases:
 
 | Case | Display |
 |---|---|
-| PharmaFlow sent a number for the department | The number, including `0` |
-| PharmaFlow answered without the department | "Not reported by PharmaFlow" (not zero, no warning) |
+| PharmaFlow sent numbers for the department | The numbers |
+| PharmaFlow answered without a department that it uses (`ICU`, `CARD`, `ED`, `ONC`) | `0` open and `0` urgent orders |
+| PharmaFlow answered without a department it does not use yet (`RAD`) | "Not reported by PharmaFlow" (not zero, no warning) |
 | PharmaFlow data could not be obtained | "Not available" in every row, and a message with the reason |
 
 Department codes sent by PharmaFlow that MedAsset does not know are

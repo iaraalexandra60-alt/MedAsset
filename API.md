@@ -3,13 +3,13 @@
 **Status (branch `assignment-3`, not deployed):** the decisions in
 section 1 are agreed with PharmaFlow. The API infrastructure and the
 technical endpoint `GET /api/v1/status` are **implemented** (section 2).
-`GET /api/v1/equipment` is **implemented with a PROVISIONAL contract**
-(section 4): it is MedAsset's proposal and **has not been agreed with
-PharmaFlow**; it may change. MedAsset's client for PharmaFlow's
-`GET /api/v1/equipment-demand` is **implemented with a PROVISIONAL
-contract** (section 5) and tested **only against a simulated
-PharmaFlow**; it has never called the real PharmaFlow API. See SPEC.md
-section 11 and DECISIONS.md D021 to D026.
+`GET /api/v1/equipment` is **implemented** and its contract (section 4)
+was **accepted by PharmaFlow without changes** on 2026-12-17; it is not
+deployed yet. MedAsset's client for PharmaFlow's
+`GET /api/v1/equipment-demand` follows the **agreed contract** (section
+5, confirmed by PharmaFlow on 2026-12-17). It is tested **only against
+a simulated PharmaFlow**: MedAsset has not called the real PharmaFlow
+API yet. See SPEC.md section 11 and DECISIONS.md D021 to D027.
 
 ## 1. Agreed decisions
 
@@ -35,7 +35,8 @@ section 11 and DECISIONS.md D021 to D026.
 
 Base URLs. MedAsset's URL was confirmed on the server on 2026-12-15
 (URL rewriting works, D024); the API is not published there yet.
-PharmaFlow's base URL answers over HTTPS (404 for now).
+PharmaFlow's API is published there (according to PharmaFlow,
+2026-12-17); MedAsset has not called it yet (D027).
 
 | Application | Base URL |
 |---|---|
@@ -64,10 +65,10 @@ Implemented error codes (agreed format):
 |---|---|---|
 | 401 | `unauthorized` | Missing or invalid `X-API-Key` |
 | 403 | `https_required` | HTTP request in production |
-| 400 | `invalid_parameter` | `GET /api/v1/equipment`: missing, unknown, repeated or malformed query parameter (provisional) |
-| 400 | `unknown_equipment_type` | `GET /api/v1/equipment`: well-formed type that does not exist (provisional) |
+| 400 | `invalid_parameter` | `GET /api/v1/equipment`: missing, unknown, repeated or malformed query parameter |
+| 400 | `unknown_equipment_type` | `GET /api/v1/equipment`: well-formed type that does not exist |
 | 404 | `not_found` | Unknown path |
-| 404 | `unknown_department` | `GET /api/v1/equipment`: well-formed department code that does not exist (provisional) |
+| 404 | `unknown_department` | `GET /api/v1/equipment`: well-formed department code that does not exist |
 | 405 | `method_not_allowed` | Method not allowed for the path (with an `Allow` header) |
 | 500 | `internal_error` | Unexpected failure (details only in the private log, without request data) |
 | 503 | `service_unavailable` | No usable key configured |
@@ -77,24 +78,24 @@ Implemented endpoints:
 | Method and path | Response | Notes |
 |---|---|---|
 | `GET /api/v1/status` | `200 {"status": "ok", "api_version": "v1"}` | Technical endpoint of MedAsset to check the key, HTTPS and the URL. No database access. Not part of the agreed contracts |
-| `GET /api/v1/equipment` | See section 4 | **Provisional contract**, not agreed |
+| `GET /api/v1/equipment` | See section 4 | Agreed contract (2026-12-17) |
 
 ## 3. Planned endpoints
 
 | Provider | Method and path | Purpose | Priority | Contract |
 |---|---|---|---|---|
-| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Implemented locally with a provisional contract (section 4); not agreed, not deployed |
-| PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | MedAsset client implemented locally with a provisional contract (section 5); not agreed, tested only with a simulated PharmaFlow |
+| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); implemented locally, not deployed |
+| PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client implemented locally, tested only with a simulated PharmaFlow |
 | MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have, postponed | Not drafted |
 
-## 4. PROVISIONAL contract: `GET /api/v1/equipment` (MedAsset)
+## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
-> **Provisional - not agreed with PharmaFlow.** Implemented on the
-> `assignment-3` branch so it can be tested and discussed; not deployed.
-> Field names, status codes and parameters may change once agreed. The
-> format lives only in `src/api/equipment.php`
-> (`read_equipment_query()` and `equipment_response_body()`); the
-> business rules stay in `department_equipment()` (`src/equipment.php`).
+> **Agreed:** proposed by MedAsset (D025) and accepted by PharmaFlow
+> without changes on 2026-12-17. Implemented on the `assignment-3`
+> branch; not deployed yet. The format lives only in
+> `src/api/equipment.php` (`read_equipment_query()` and
+> `equipment_response_body()`); the business rules stay in
+> `department_equipment()` (`src/equipment.php`).
 
 **Request**
 
@@ -174,94 +175,120 @@ Known department without infusion pumps, `GET .../equipment?department=RAD&type=
 | Unknown department (`department=NEU`) | 404 | `{"error": {"code": "unknown_department", "message": "The department does not exist."}}` |
 | Method other than GET | 405 | `method_not_allowed`, with `Allow: GET` |
 
-Points to confirm with PharmaFlow: the field names (`available` or a
-status text), whether the department must be required, whether an
-unknown department should be `404` or `400`, and whether PharmaFlow needs
-the counts, the list or both.
+## 5. Agreed contract: `GET /api/v1/equipment-demand` (PharmaFlow)
 
-## 5. PROVISIONAL contract: `GET /api/v1/equipment-demand` (PharmaFlow)
-
-> **Provisional - not agreed with PharmaFlow.** This is the request that
-> MedAsset sends and the response it accepts. PharmaFlow has not
-> confirmed it, and MedAsset has only tested it against a **simulated**
-> PharmaFlow (`tests/Support/fake_pharmaflow.php`). The format lives only
-> in `src/integration/equipment_demand.php` (`equipment_demand_query()`
-> and `read_equipment_demand_body()`); the dashboard rules do not read
+> **Agreed with PharmaFlow on 2026-12-17 (D027).** PharmaFlow provides
+> this endpoint; MedAsset only calls it. MedAsset has tested it only
+> against a **simulated** PharmaFlow (`tests/Support/fake_pharmaflow.php`);
+> the real API has not been called yet. The format lives only in
+> `src/integration/equipment_demand.php` (`equipment_demand_query()` and
+> `read_equipment_demand_body()`); the dashboard rules do not read
 > PharmaFlow JSON.
 
 **Meaning.** For each department, the number of **open medication
-orders that need an infusion pump**. Open means the PharmaFlow states
-agreed with PharmaFlow: **Submitted**, **In preparation** and
-**Partially sent** (the exact identifiers used inside PharmaFlow do not
-matter to MedAsset, which only receives the count).
+orders that need an infusion pump**, and how many of them are urgent.
+Open means the PharmaFlow states **Submitted**, **In preparation** and
+**Partially sent** (`counted_statuses` in the answer).
 
 **Request** (all departments in one request)
 
 ```
-GET {PharmaFlow base URL}/equipment-demand?type=infusion_pump&departments=CARD,ED,ICU,ONC,RAD
+GET {PharmaFlow base URL}/equipment-demand?type=infusion_pump
 X-API-Key: <key given by PharmaFlow to MedAsset>
 Accept: application/json
 ```
 
 | Parameter | Rule |
 |---|---|
-| `type` | Equipment type identifier; MedAsset sends `infusion_pump` |
-| `departments` | Department codes separated by commas (every MedAsset department) |
+| `type` | Required. MedAsset sends `infusion_pump`. Missing: `400` |
+| `department` | Optional, one department code (unknown code: `404`). MedAsset does not send it: without it, PharmaFlow returns every department with relevant orders |
 
-**Successful response (200, `Content-Type: application/json`)**
+**Successful response (200, `Content-Type: application/json`)**,
+example communicated by PharmaFlow:
 
 ```json
 {
   "type": "infusion_pump",
+  "counted_statuses": ["submitted", "in_preparation", "partially_sent"],
   "departments": [
-    {"department": "ICU", "open_orders": 3},
-    {"department": "CARD", "open_orders": 0},
-    {"department": "ED", "open_orders": 1}
-  ]
+    {
+      "code": "ICU",
+      "name": "ICU",
+      "open_orders": 2,
+      "urgent_orders": 1,
+      "medications": [
+        {"name": "Vancomycin 1 g vial", "quantity_pending": 6},
+        {"name": "Sodium chloride 0.9% 500 ml bag", "quantity_pending": 20}
+      ]
+    },
+    {
+      "code": "ONC",
+      "name": "Oncology",
+      "open_orders": 1,
+      "urgent_orders": 0,
+      "medications": [
+        {"name": "Ceftriaxone 1 g vial", "quantity_pending": 10}
+      ]
+    }
+  ],
+  "total_open_orders": 3,
+  "generated_at": "2026-12-16T10:42:00+00:00"
 }
 ```
 
-- `type`: required, equal to the requested type.
-- `departments`: required list; each entry has `department` (code) and
-  `open_orders` (integer, zero or more). A department appears at most
-  once.
-- A department that PharmaFlow knows and that has no open order is
-  returned with `"open_orders": 0`.
-- A department that PharmaFlow does not know (or cannot count) is
-  **left out**. MedAsset shows it as "Not reported by PharmaFlow", never
-  as zero.
-- Extra fields are ignored, so PharmaFlow can add fields (for example a
-  timestamp) without breaking MedAsset.
+What MedAsset reads and checks:
 
-**What MedAsset rejects** (the dashboard then shows that the data is not
-available; details in section 5.1):
+- `type`: equal to the requested type.
+- `departments`: a list; each entry has `code` (a department code, at
+  most once), `open_orders` (integer, zero or more) and `urgent_orders`
+  (integer from zero to `open_orders`).
+- `total_open_orders`: integer equal to the sum of `open_orders`.
+- `name`, `medications`, `counted_statuses` and `generated_at` are not
+  used (the medication list is not shown). Other extra fields are
+  ignored. The order of departments and medications does not matter.
 
-| Case | Result in MedAsset |
+Departments missing from the answer. PharmaFlow lists only departments
+with at least one relevant open order:
+
+| Department | Missing from the answer means | Shown as |
+|---|---|---|
+| `ICU`, `CARD`, `ED`, `ONC` (confirmed in both applications) | Zero orders | `0` open, `0` urgent |
+| `RAD` (not confirmed in PharmaFlow yet) | Unknown | "Not reported by PharmaFlow" (never zero, no warning) |
+
+The list of confirmed codes is `PHARMAFLOW_DEPARTMENT_CODES` in
+`src/integration/equipment_demand.php`. If PharmaFlow confirms `RAD`, it
+is added there.
+
+**Errors** (agreed error format `{"error": {"code": ..., "message": ...}}`)
+
+| PharmaFlow answer | Result in MedAsset |
 |---|---|
+| `401` (key missing or invalid) or `403` | `unauthorized` (key not accepted) |
+| `400` (type missing), `404` (unknown department), `5xx`, any other status than `200`, including redirects (`3xx`), which are not followed | `error_status` |
 | No answer within 3 seconds (whole request) | `timeout` |
 | Connection or TLS failure, certificate not valid | `unreachable` |
-| `401` or `403` | `unauthorized` (key not accepted) |
-| Any other status than `200`, including redirects (`3xx`), which are not followed | `error_status` |
-| Content type not JSON, body larger than 64 KiB, invalid JSON, not a JSON object, `type` different from the request, `departments` missing or not a list, `department` not a code, `open_orders` missing, negative, decimal, text, `null` or boolean, a department listed twice | `invalid_response` |
+| Content type not JSON, body larger than 64 KiB, invalid JSON, not a JSON object, `type` different from the request, `departments` missing or not a list, `code` missing or not a code, `open_orders` or `urgent_orders` missing, negative, decimal, text, `null` or boolean, `urgent_orders` above `open_orders`, a department listed twice, `total_open_orders` missing or different from the sum | `invalid_response` |
 
-The whole response is rejected when one entry is invalid: MedAsset does
-not show partial numbers it cannot trust.
+MedAsset does not read the error body: the HTTP status is enough. The
+whole response is rejected when one entry is invalid: MedAsset does not
+show partial numbers it cannot trust.
 
-Example of the interpretation on the dashboard (simulated answer, codes
-`ICU` 3, `CARD` 0, `ED` 2, `RAD` 1, `NEU` 4, and no `ONC`):
+Example of the interpretation on the dashboard (the example answer
+above with `NEU` 4 added to show an unknown code; illustrative pump
+numbers, where the two Oncology pumps have a pending work order):
 
-| Department | Operational infusion pumps (MedAsset) | Open medication orders (PharmaFlow) | Status |
-|---|---|---|---|
-| Cardiology | 1 of 1 | 0 | — |
-| Emergency Department | 0 of 1 | 2 | No operational pump (warning) |
-| Intensive Care Unit | 1 of 2 | 3 | — |
-| Oncology | 0 of 0 | Not reported by PharmaFlow | — |
-| Radiology | 0 of 0 | 1 | No operational pump (warning) |
+| Department | Operational infusion pumps (MedAsset) | Open orders (PharmaFlow) | Urgent orders (PharmaFlow) | Status |
+|---|---|---|---|---|
+| Cardiology | 1 of 1 | 0 | 0 | — |
+| Emergency Department | 1 of 1 | 0 | 0 | — |
+| Intensive Care Unit | 2 of 2 | 2 | 1 | — |
+| Oncology | 0 of 2 | 1 | 0 | No operational pump (warning) |
+| Radiology | 0 of 0 | Not reported by PharmaFlow | — | — |
 
 `NEU` is not a MedAsset department: it is listed below the table as a
 code MedAsset does not know, not added to the table.
 
-### 5.1. MedAsset client (implemented, D026)
+### 5.1. MedAsset client (implemented, D026, D027)
 
 | Topic | Behaviour |
 |---|---|
@@ -275,22 +302,14 @@ code MedAsset does not know, not added to the table.
 | Logging | One line per failure in the private log: `MedAsset integration failure: service=pharmaflow operation=equipment-demand reason=<reason>`. No URL, key or response content. A missing configuration is not logged |
 | When it runs | Only when a manager opens the dashboard, after the permission check; one request per page load; no cache |
 
-## 6. Questions to agree with PharmaFlow
+## 6. Open points with PharmaFlow
 
-1. Confirm or change the provisional contract of `GET /api/v1/equipment`
-   (section 4).
-2. Confirm or change the provisional contract of
-   `GET /api/v1/equipment-demand` (section 5): parameter names, a comma
-   list for `departments`, field names, `0` for a known department with
-   no open order and leaving out unknown departments, and the three open
-   states (Submitted, In preparation, Partially sent).
-3. List of error codes and their HTTP status codes. MedAsset currently
-   uses `401 unauthorized` for a missing or invalid key; status code of
-   an unknown department (`404` or `400`).
-4. Date format (proposal: ISO 8601 in UTC).
-5. How the keys are exchanged and changed, and test keys.
-6. Whether both servers support the planned URLs (URL rewriting).
-7. For the postponed `POST /api/v1/fault-reports`: fields and how the
+1. Whether PharmaFlow will use the `RAD` department code. Until then,
+   MedAsset shows Radiology as "Not reported by PharmaFlow".
+2. How the production keys are exchanged and changed (not generated
+   yet).
+3. A first real call between the two servers once MedAsset is deployed
+   (MedAsset could not reach the FEUP server from the development
+   computer on 2026-12-17).
+4. For the postponed `POST /api/v1/fault-reports`: fields and how the
    reporting nurse is identified in MedAsset.
-8. Whether PharmaFlow also wants a technical status endpoint like
-   `GET /api/v1/status` for connection checks.

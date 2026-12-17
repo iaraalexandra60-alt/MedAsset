@@ -1015,7 +1015,8 @@ code can be tested locally and run on the server.
 ## D025 — Provisional contract for GET /api/v1/equipment
 
 **Date:** 2026-12-16
-**Status:** Accepted as provisional (not agreed with PharmaFlow)
+**Status:** Accepted. Proposed as provisional; PharmaFlow accepted the
+contract without changes on 2026-12-17 (D027)
 
 ### Context
 
@@ -1055,8 +1056,8 @@ typing errors in the client visible instead of silently ignored.
 ## D026 — PharmaFlow client and medication-related equipment demand
 
 **Date:** 2026-12-16
-**Status:** Accepted; the `GET /api/v1/equipment-demand` contract is
-provisional (not agreed with PharmaFlow)
+**Status:** Accepted. The provisional contract below was replaced by
+the agreed contract in D027; the rest still applies
 
 ### Context
 
@@ -1122,3 +1123,57 @@ request header.
   returned data; the client treats only an empty read as a timeout.
 - The production configuration needs the PharmaFlow base URL and key;
   not done yet.
+
+## D027 — Agreed contract for GET /api/v1/equipment-demand
+
+**Date:** 2026-12-17
+**Status:** Accepted
+
+### Context
+
+PharmaFlow confirmed its contract for `GET /api/v1/equipment-demand`,
+which differs from MedAsset's provisional proposal (D026), and accepted
+MedAsset's `GET /api/v1/equipment` (D025) without changes. PharmaFlow's
+API is published on the FEUP server. PharmaFlow lists only departments
+with at least one relevant open order. Both applications use `ICU`,
+`CARD`, `ED` and `ONC`; `RAD` is not confirmed in PharmaFlow yet.
+
+### Decision
+
+- **Request:** `GET {base}/equipment-demand?type=infusion_pump`. The
+  optional `department` parameter is not used: one answer has every
+  department.
+- **Fields read:** `type`; `departments[]` with `code`, `open_orders`
+  and `urgent_orders`; `total_open_orders`. Checked: integers, zero or
+  more, `urgent_orders` not above `open_orders`, each code at most once,
+  `total_open_orders` equal to the sum. Not used: `name`, `medications`,
+  `counted_statuses`, `generated_at`.
+- **Missing departments:** a missing code from
+  `PHARMAFLOW_DEPARTMENT_CODES` (`CARD`, `ED`, `ICU`, `ONC`) means zero
+  orders; any other missing MedAsset department (`RAD`) stays "Not
+  reported by PharmaFlow". This is decided in
+  `src/integration/equipment_demand.php`, with the rest of the contract.
+- **Errors:** `400`, `404` and other statuses than `200` are
+  `error_status`; `401`/`403` are `unauthorized`. The error body is not
+  read.
+- **Dashboard:** a new "Urgent orders" column; the warning line adds the
+  number of urgent orders. The medication list is not shown.
+- Transport, security, timeout and failure handling are unchanged (D026).
+
+### Rationale
+
+Filling zeros only for the confirmed shared departments follows
+PharmaFlow's rule without inventing a zero for a department PharmaFlow
+does not know. Checking the total and the urgent count catches answers
+that are inconsistent, which MedAsset should not show. Not showing the
+medications keeps the section about equipment, as agreed for the MVP.
+
+### Consequences
+
+- Only `src/integration/equipment_demand.php`, the view and their tests
+  changed; the business rule only gained the urgent figure.
+- Still tested only with a simulated PharmaFlow. The real API could not
+  be reached from the development computer on 2026-12-17 (the FEUP
+  server name does not resolve outside the FEUP network). The first real
+  call is pending, with the deployment.
+- If PharmaFlow confirms `RAD`, add it to `PHARMAFLOW_DEPARTMENT_CODES`.

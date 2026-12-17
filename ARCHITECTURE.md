@@ -455,8 +455,8 @@ checked yet.
 
 ## 11. Integration with PharmaFlow
 
-Decisions: D021 to D026. Agreed points, implemented behaviour and
-provisional contracts: API.md.
+Decisions: D021 to D027. Agreed points, implemented behaviour and
+contracts: API.md.
 
 ### 11.1. Implemented (branch `assignment-3`, not deployed)
 
@@ -475,10 +475,9 @@ provisional contracts: API.md.
   responses with the agreed error format; unexpected failures give a
   generic `internal_error` and a safe line in the private log (D017).
 - **Technical endpoint:** `GET /api/v1/status`.
-- **`GET /api/v1/equipment` (provisional contract, D025):** in
-  `src/api/equipment.php`; the query parameters and the JSON body are two
-  small functions on top of `department_equipment()`, so the format can
-  change after the agreement without touching the business rules.
+- **`GET /api/v1/equipment` (D025, contract accepted by PharmaFlow on
+  2026-12-17):** in `src/api/equipment.php`; the query parameters and the
+  JSON body are two small functions on top of `department_equipment()`.
 
 - **PharmaFlow client (D026):** `src/integration/pharmaflow.php` is the
   generic transport: settings from the private configuration
@@ -488,10 +487,12 @@ provisional contracts: API.md.
   status (200 only), content type, size (64 KiB) and JSON object. Every
   failure is a `PharmaFlowFailure` value with a safe message; failures
   are logged privately without URL, key or response (D017).
-  `src/integration/equipment_demand.php` holds the provisional
-  `GET /api/v1/equipment-demand` contract: it builds the query and turns
-  the JSON into a map "department code => open orders".
-- **Medication-related equipment demand (D026):**
+  `src/integration/equipment_demand.php` holds the agreed
+  `GET /api/v1/equipment-demand` contract (D027): it builds the query
+  (`type` only) and turns the JSON into a map "department code => open
+  and urgent orders", adding zero for the departments PharmaFlow uses
+  (`PHARMAFLOW_DEPARTMENT_CODES`) when they are missing from the answer.
+- **Medication-related equipment demand (D026, D027):**
   `medication_equipment_demand()` in `src/equipment_demand.php` combines
   `count_department_equipment_by_type()` (one aggregate query, same
   availability rule) with that map, and returns rows with a demand state
@@ -525,13 +526,11 @@ which are read only when the environment is `test`.
 
 ### 11.2. Planned
 
-- **`GET /api/v1/equipment`:** confirm or adapt the provisional contract
-  with PharmaFlow, then deploy it.
-- **`GET /api/v1/equipment-demand`:** confirm or adapt the provisional
-  contract with PharmaFlow (only `src/integration/equipment_demand.php`
-  and its tests should change), then test against the real PharmaFlow
+- **`GET /api/v1/equipment`:** deploy it (contract agreed).
+- **`GET /api/v1/equipment-demand`:** test against the real PharmaFlow
   API on the server, including HTTPS certificate verification, which
   cannot be tested locally (the local PHP builds have no `openssl`).
+  If PharmaFlow confirms `RAD`, add it to `PHARMAFLOW_DEPARTMENT_CODES`.
 - **Configuration.** Production keys (incoming and outgoing) and the
   real PharmaFlow base URL in the private production configuration,
   only when authorised.

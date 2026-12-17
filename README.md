@@ -274,36 +274,22 @@ curl -s -H "X-API-Key: <your local key>" http://127.0.0.1:8000/api.php/v1/status
 Expected: `{"status":"ok","api_version":"v1"}`. The automated tests use
 their own fictional key and need no configuration.
 
-### PharmaFlow client and dashboard demand section locally (Assignment 3, D026)
+### PharmaFlow client and dashboard demand section locally (Assignment 3, D026, D027)
 
 The "Medication-related equipment demand" section is the last section of
-the dashboard (managers only). Without a `'pharmaflow'` section in
+the dashboard (managers only). It follows the contract agreed with
+PharmaFlow (API.md section 5). Without a `'pharmaflow'` section in
 `config/local.php` it shows "The connection to PharmaFlow is not
-configured." and the MedAsset pump counts; no request is made. This is
-the normal state on the development machine: the real PharmaFlow API
-has not been published or tested yet.
+configured." and the MedAsset pump counts; no request is made. The real
+PharmaFlow API cannot be reached from the development machine, so local
+checks use the **simulated** PharmaFlow of the tests. Its numbers are
+not real PharmaFlow data, and the dashboard says so ("PharmaFlow
+address: a local test server").
 
-To see the section with numbers, use the **simulated** PharmaFlow of the
-tests. Its numbers are not real PharmaFlow data, and the dashboard says
-so ("PharmaFlow address: a local test server"). From the project root,
-in Git Bash:
+From the project root, in Git Bash:
 
-1. Create a folder outside the repository for the simulated answers,
-   and a first answer (ICU 3, Radiology 2, Cardiology 0; Oncology and
-   Emergency Department left out):
-
-   ```bash
-   mkdir -p ../medasset-fake-pharmaflow
-   php -r 'file_put_contents("../medasset-fake-pharmaflow/scenario.json", json_encode(["status" => 200, "content_type" => "application/json", "body" => json_encode(["type" => "infusion_pump", "departments" => [["department" => "ICU", "open_orders" => 3], ["department" => "RAD", "open_orders" => 2], ["department" => "CARD", "open_orders" => 0]]])]));'
-   ```
-
-2. Terminal 1, start the simulated PharmaFlow (fictional key):
-
-   ```bash
-   FAKE_PHARMAFLOW_STATE_DIR=../medasset-fake-pharmaflow FAKE_PHARMAFLOW_KEY=local-fictional-pharmaflow-key-0123456789abcdef php -S 127.0.0.1:8090 -t tests/Support tests/Support/fake_pharmaflow.php
-   ```
-
-3. Add to `config/local.php` (private file, not committed):
+1. Add to `config/local.php` (private file, not committed), inside the
+   returned array:
 
    ```php
    'pharmaflow' => [
@@ -312,38 +298,51 @@ in Git Bash:
    ],
    ```
 
-4. Terminal 2, start MedAsset (`php -S 127.0.0.1:8000 -t public`), sign
-   in as a demonstration manager and open
-   `http://127.0.0.1:8000/index.php?page=dashboard`.
+2. Choose the simulated answer (this also creates the folder, outside
+   the repository):
 
-Expected with the development data of 2026-12-16 (read-only query: all
-infusion pumps operational, none in Radiology):
+   ```bash
+   php tests/Support/fake_pharmaflow_scenario.php ../medasset-fake-pharmaflow example
+   ```
 
-| Department | Operational infusion pumps | Open medication orders | Status |
-|---|---|---|---|
-| Cardiology | 1 of 1 | 0 | — |
-| Emergency Department | 1 of 1 | Not reported by PharmaFlow | — |
-| Intensive Care Unit | 2 of 2 | 3 | — |
-| Oncology | 2 of 2 | Not reported by PharmaFlow | — |
-| Radiology | 0 of 0 | 2 | No operational pump |
+   Without a scenario name it lists them: `example` (the example sent by
+   PharmaFlow), `warning`, `none`, `unknown`, `invalid`, `unavailable`,
+   `slow`.
 
-Plus a warning "No operational infusion pump ... Radiology: 2 open
-orders", the source notes and the yellow "local test server" notice. The
-other dashboard sections are unchanged.
+3. Terminal 1, start the simulated PharmaFlow (fictional key):
 
-Other cases to try (reload the dashboard after each change):
+   ```bash
+   FAKE_PHARMAFLOW_STATE_DIR=../medasset-fake-pharmaflow FAKE_PHARMAFLOW_KEY=local-fictional-pharmaflow-key-0123456789abcdef php -S 127.0.0.1:8090 -t tests/Support tests/Support/fake_pharmaflow.php
+   ```
 
-| Change | Expected in the section |
+4. Terminal 2, start MedAsset: `php -S 127.0.0.1:8000 -t public`.
+
+5. Open `http://127.0.0.1:8000`, sign in as `demo.manager1` (password in
+   `config/local.demo-accounts.txt`) and open the dashboard. Run the
+   command of step 2 with another scenario and reload the page to see
+   it.
+
+Expected with the development data (checked on 2026-12-17, see
+"Results"):
+
+| Scenario | Expected in the section |
 |---|---|
-| Answer `503`: `php -r 'file_put_contents("../medasset-fake-pharmaflow/scenario.json", json_encode(["status" => 503, "content_type" => "application/json", "body" => "{}"]));'` | "Open medication orders are not available. PharmaFlow answered with an error."; "Not available" in every row; pump counts still shown |
-| Slow answer: same command with `"status" => 200, "delay_seconds" => 5` | After about 3 seconds: "PharmaFlow did not answer within 3 seconds." |
-| Invalid JSON: `"status" => 200, "body" => "{not json"` | "PharmaFlow sent a response that MedAsset could not read." |
+| `example` | Cardiology 1 of 1, 0, 0; Emergency Department 1 of 1, 0, 0; Intensive Care Unit 2 of 2, 2 open, 1 urgent; Oncology 2 of 2, 1, 0; Radiology 0 of 0, "Not reported by PharmaFlow". No warning |
+| `warning` | Radiology 0 of 0, 2 open, 1 urgent, "No operational pump", and the warning "Radiology: 2 open orders (1 urgent)"; Oncology now 0 |
+| `none` | 0 in every department except Radiology ("Not reported by PharmaFlow") |
+| `unknown` | Below the table: "PharmaFlow also sent department codes that MedAsset does not know: NEU." |
+| `invalid` | "PharmaFlow sent a response that MedAsset could not read." and "Not available" in every row |
+| `unavailable` | "PharmaFlow answered with an error." and "Not available" in every row; pump counts still shown |
+| `slow` | After about 3 seconds: "PharmaFlow did not answer within 3 seconds." |
 | Stop terminal 1 (Ctrl+C) | "PharmaFlow could not be reached." |
 | Change one character of `api_key` in `config/local.php` | "PharmaFlow did not accept the MedAsset API key." |
-| Sign in as the nurse or a technician | The dashboard is refused (403), as before |
+| Sign in as `demo.nurse` or a technician | The dashboard is refused (403), as before |
+
+The other dashboard sections are unchanged, and the list of medications
+sent by PharmaFlow is not shown.
 
 Afterwards, **remove the `'pharmaflow'` section from `config/local.php`**,
-stop terminal 1 and delete `../medasset-fake-pharmaflow`. The private
+stop both terminals and delete `../medasset-fake-pharmaflow`. The private
 PHP log (terminal 2) shows one `MedAsset integration failure` line per
 failure, without the address or the key.
 
@@ -591,7 +590,7 @@ recorded separately in MANUAL_REVIEW.md.
 | `tests/Unit/` | Tests without a database connection. |
 | `tests/Integration/` | Tests that use the test database. |
 | `tests/Http/` | Tests through real HTTP requests to the application on PHP's built-in server, started by `tests/Support/HttpServer.php` with `MEDASSET_ENV=test` (test database only). Each `HttpClient` has its own cookies, so each one is a separate session. |
-| `tests/Support/FakePharmaFlow.php`, `tests/Support/fake_pharmaflow.php` | A **simulated** PharmaFlow API for tests only (D026): a second built-in server whose answer (status, body, delay, redirect) each test chooses, and which records the requests it receives (never the key). The application reaches it only in the `test` environment, through `MEDASSET_TEST_PHARMAFLOW_URL` and `MEDASSET_TEST_PHARMAFLOW_KEY`. |
+| `tests/Support/FakePharmaFlow.php`, `tests/Support/fake_pharmaflow.php`, `tests/Support/fake_pharmaflow_scenario.php` | A **simulated** PharmaFlow API for tests and manual checks only (D026, D027; the scenario script chooses its answer for a manual check): a second built-in server whose answer (status, body, delay, redirect) each test chooses, and which records the requests it receives (never the key). The application reaches it only in the `test` environment, through `MEDASSET_TEST_PHARMAFLOW_URL` and `MEDASSET_TEST_PHARMAFLOW_KEY`. |
 
 The shared connection code is in `src/data/database.php`
 (`load_database_config()` and `connect_database()`).
@@ -609,8 +608,28 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, agreed `GET /api/v1/equipment-demand` contract and the
+"Urgent orders" column (2026-12-17, Git Bash). All PharmaFlow answers
+were **simulated**; no request reached the real PharmaFlow (the FEUP
+server name does not resolve from the development computer):
+
+| Run | Result |
+|---|---|
+| PHP 8.3.36 + PHPUnit 12.5.44 | `OK (568 tests, 2976 assertions)`, exit code 0 |
+| PHP 8.5.12 + PHPUnit 13.4.7 | `OK (568 tests, 2976 assertions)`, exit code 0 |
+| Negative control (96 demand tests, file restored and compared byte by byte) | Shared departments not filled with zero: 5 failures. `urgent_orders` above `open_orders` accepted: 3 failures. `total_open_orders` not checked: 4 failures |
+| Manual-style check with the development data (simulated PharmaFlow, `demo.manager1`, read-only) | Scenarios `example`, `warning` and `unavailable` gave the rows listed in the PharmaFlow section above |
+
+Changed tests (+19): `EquipmentDemandContractTest` (35: the PharmaFlow
+example, zero for shared departments, `RAD` not assumed zero, order of
+the list, `code`, urgent and total checks), `PharmaFlowClientTest` (33),
+`MedicationEquipmentDemandTest` (9, urgent figures),
+`DashboardDemandHttpTest` (19: "Urgent orders" column, Radiology not
+reported, medications not shown, `400`, `404`, urgent above open).
+After the runs, `medasset_test` had no rows.
+
 Assignment 3, PharmaFlow client and "Medication-related equipment
-demand" (2026-12-16, Git Bash). All PharmaFlow answers were
+demand" with the provisional contract (2026-12-16, Git Bash). All PharmaFlow answers were
 **simulated**; no request reached the real PharmaFlow:
 
 | Run | Result |
@@ -828,7 +847,7 @@ Additional checks performed on 2026-11-18:
 | AC1.4 Clear explanation of a rejected submission in the interface | `views/report_form.php`, `views/equipment.php` | `FaultReportHttpTest`, `EquipmentDetailHttpTest` | Covered |
 | Section 7.4 Work order list, details, manager and technician actions, approval shown separately | `src/web/handlers.php` (calls the operations), `src/work_orders.php`, `views/work_orders.php`, `views/work_order.php` | `WorkOrderManagerHttpTest`, `WorkOrderTechnicianHttpTest` | Covered by HTML checks. The SPEC defines no list filters, so none were added. |
 | Section 7.5 Dashboard counts, recent reports and indicators, managers only | `src/data/dashboard.php`, `src/dashboard.php`, `views/dashboard.php` (D014) | `DashboardFormattingTest`, `DashboardTest`, `DashboardWorkflowTest`, `DashboardHttpTest` | Covered |
-| Section 11.4 Medication-related equipment demand: pumps from MedAsset, open orders from PharmaFlow, source, warning, zero vs not reported vs not available, unknown codes, failures keep the dashboard, managers only (D026) | `src/integration/pharmaflow.php`, `src/integration/equipment_demand.php`, `src/equipment_demand.php`, `src/data/equipment.php`, `views/dashboard.php` | `EquipmentDemandContractTest`, `PharmaFlowSettingsTest`, `PharmaFlowClientTest`, `MedicationEquipmentDemandTest`, `DashboardDemandHttpTest`, `DashboardHttpTest` | Covered with a **simulated** PharmaFlow only. Real integration test with PharmaFlow, HTTPS certificate verification (no `openssl` in the local PHP builds) and the visual check in a browser are pending |
+| Section 11.4 Medication-related equipment demand: pumps from MedAsset, open and urgent orders from PharmaFlow, source, warning, zero (shared departments) vs not reported (RAD) vs not available, unknown codes, failures keep the dashboard, managers only (D026, D027) | `src/integration/pharmaflow.php`, `src/integration/equipment_demand.php`, `src/equipment_demand.php`, `src/data/equipment.php`, `views/dashboard.php` | `EquipmentDemandContractTest`, `PharmaFlowSettingsTest`, `PharmaFlowClientTest`, `MedicationEquipmentDemandTest`, `DashboardDemandHttpTest`, `DashboardHttpTest` | Covered with a **simulated** PharmaFlow only. Real integration test with PharmaFlow, HTTPS certificate verification (no `openssl` in the local PHP builds) and the visual check in a browser are pending |
 | T06 | | | **Covered by automated tests (operation and HTTP level).** Compared with the exact criteria: invalid credentials — `AuthenticationHttpTest`; operations not permitted by the matrix in section 8.3, entry by entry — fault reports by managers and technicians, work order screens for healthcare professionals, assignment by technicians and healthcare professionals, start and completion by managers, healthcare professionals and other technicians, approval by technicians and healthcare professionals, dashboard for healthcare professionals and technicians; actions by another technician; reassignment attempts; invalid state transitions — all rejected without changing data; repeated actions preserve timestamps and outcomes. Some refusals are tested at operation level only (for example, approval by a healthcare professional), others also through HTTP. |
 | T07 | | | **Covered by automated tests.** Compared with the exact criteria: inventory labels, department, location and availability — `InventoryHttpTest`, `EquipmentDetailHttpTest`, `EquipmentAvailabilityTest`; dashboard counts and indicators match stored data — `DashboardTest` (known scenario), `DashboardWorkflowTest`, `DashboardHttpTest`; empty indicator datasets display "—" — `DashboardTest`, `DashboardHttpTest`, `DashboardFormattingTest`. These are HTML and value checks; the visual review in a browser is a separate manual check (SPEC.md section 10.2), still pending. |
 | T08 | | | **Criteria met at HTTP level, not in a browser.** `MaintenanceWorkflowHttpTest` uses separate user sessions to complete report, assignment, start, completion and approval through the routes and forms; reloading (including after sign-out and sign-in) preserves the results; a later report retains the previous history. In addition, the developer performed the main workflow manually in a browser on 2026-11-19 (report, assignment, start, completion, approval, Available again, history kept; see "Manual check performed by the developer"). On 2026-11-21 the developer also created a new report in the browser after an approval (report and work order #3 on EQ-0001, after #2 had been approved), with the earlier history preserved, and took #3 through assignment, start, completion and approval (see MANUAL_REVIEW.md). `MaintenanceWorkflowTest` is the operation-level integration test. |
@@ -1043,7 +1062,7 @@ here until they are executed and verified.
 |---|---|
 | FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
 | Migration of production (Assignment 3) | Not done. `medasset_dev` was migrated on 2026-12-15 after a backup. Production: dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
-| PharmaFlow integration | Done locally, not deployed: API infrastructure, `GET /api/v1/status`, `GET /api/v1/equipment` (provisional contract, API.md section 4), the PharmaFlow client and the dashboard section (provisional contract, API.md section 5, tested only with a simulated PharmaFlow). Pending: agreeing both contracts, real integration tests between the two applications, and the postponed `POST /api/v1/fault-reports`. |
+| PharmaFlow integration | Done locally, not deployed: API infrastructure, `GET /api/v1/status`, `GET /api/v1/equipment` (agreed contract, API.md section 4), the PharmaFlow client and the dashboard section (agreed contract, API.md section 5, tested only with a simulated PharmaFlow). Pending: deployment, production keys, real integration tests between the two applications, and the postponed `POST /api/v1/fault-reports`. |
 | PharmaFlow client configuration in production | Not done: the real PharmaFlow base URL and the key given by PharmaFlow go in `config/local.production.php` (see `config/local.production.example.php`). |
 | Server checks for the integration | Done on 2026-12-15 by the developer (DEPLOYMENT.md, "API server checks"); see D024. |
 | Production API keys | Not generated or configured. |

@@ -458,7 +458,7 @@ checked yet.
 Decisions: D021 to D027. Agreed points, implemented behaviour and
 contracts: API.md.
 
-### 11.1. Implemented (branch `assignment-3`, not deployed)
+### 11.1. Implemented (branch `assignment-3`, published on 2026-12-17)
 
 - **Data model:** departments and equipment types (D022).
 - **Department equipment query:** `department_equipment()` in

@@ -1,15 +1,16 @@
 # MedAsset - API for the PharmaFlow Integration
 
-**Status (branch `assignment-3`, not deployed):** the decisions in
-section 1 are agreed with PharmaFlow. The API infrastructure and the
-technical endpoint `GET /api/v1/status` are **implemented** (section 2).
-`GET /api/v1/equipment` is **implemented** and its contract (section 4)
-was **accepted by PharmaFlow without changes** on 2026-12-17; it is not
-deployed yet. MedAsset's client for PharmaFlow's
-`GET /api/v1/equipment-demand` follows the **agreed contract** (section
-5, confirmed by PharmaFlow on 2026-12-17). It is tested **only against
-a simulated PharmaFlow**: MedAsset has not called the real PharmaFlow
-API yet. See SPEC.md section 11 and DECISIONS.md D021 to D027.
+**Status (published on gnomo on 2026-12-17, branch `assignment-3`):**
+the decisions in section 1 are agreed with PharmaFlow. The API
+infrastructure, `GET /api/v1/status` and `GET /api/v1/equipment`
+(section 4, accepted by PharmaFlow without changes) are **published**.
+MedAsset's client for PharmaFlow's `GET /api/v1/equipment-demand`
+(section 5, agreed) is **published and has called the real PharmaFlow
+API** with the production keys (DEPLOYMENT.md, execution record of
+2026-12-17). Pending: PharmaFlow's own confirmation of the key
+fingerprints and of its calls to `GET /api/v1/equipment`, and the
+postponed `POST /api/v1/fault-reports`. See SPEC.md section 11 and
+DECISIONS.md D021 to D027.
 
 ## 1. Agreed decisions
 
@@ -33,10 +34,9 @@ API yet. See SPEC.md section 11 and DECISIONS.md D021 to D027.
 | RAD | Radiology |
 | ONC | Oncology |
 
-Base URLs. MedAsset's URL was confirmed on the server on 2026-12-15
-(URL rewriting works, D024); the API is not published there yet.
-PharmaFlow's API is published there (according to PharmaFlow,
-2026-12-17); MedAsset has not called it yet (D027).
+Base URLs. Both APIs are published on gnomo (MedAsset since
+2026-12-17, with URL rewriting, D024); MedAsset's checks on 2026-12-17
+reached both.
 
 | Application | Base URL |
 |---|---|
@@ -84,15 +84,15 @@ Implemented endpoints:
 
 | Provider | Method and path | Purpose | Priority | Contract |
 |---|---|---|---|---|
-| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); implemented locally, not deployed |
-| PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client implemented locally, tested only with a simulated PharmaFlow |
+| MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
+| PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
 | MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have, postponed | Not drafted |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
 > **Agreed:** proposed by MedAsset (D025) and accepted by PharmaFlow
-> without changes on 2026-12-17. Implemented on the `assignment-3`
-> branch; not deployed yet. The format lives only in
+> without changes on 2026-12-17. Published on gnomo on 2026-12-17.
+> The format lives only in
 > `src/api/equipment.php` (`read_equipment_query()` and
 > `equipment_response_body()`); the business rules stay in
 > `department_equipment()` (`src/equipment.php`).
@@ -178,9 +178,10 @@ Known department without infusion pumps, `GET .../equipment?department=RAD&type=
 ## 5. Agreed contract: `GET /api/v1/equipment-demand` (PharmaFlow)
 
 > **Agreed with PharmaFlow on 2026-12-17 (D027).** PharmaFlow provides
-> this endpoint; MedAsset only calls it. MedAsset has tested it only
-> against a **simulated** PharmaFlow (`tests/Support/fake_pharmaflow.php`);
-> the real API has not been called yet. The format lives only in
+> this endpoint; MedAsset only calls it. The automated tests use a
+> **simulated** PharmaFlow (`tests/Support/fake_pharmaflow.php`); the
+> published MedAsset called the real API on 2026-12-17 (agreed key,
+> HTTP 200, answer read on the dashboard). The format lives only in
 > `src/integration/equipment_demand.php` (`equipment_demand_query()` and
 > `read_equipment_demand_body()`); the dashboard rules do not read
 > PharmaFlow JSON.

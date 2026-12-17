@@ -920,7 +920,7 @@ and is easy to explain and test.
 ## D023 — REST API infrastructure
 
 **Date:** 2026-12-15
-**Status:** Accepted (implemented on `assignment-3`; not deployed)
+**Status:** Accepted (implemented on `assignment-3`; published on 2026-12-17)
 
 ### Context
 
@@ -1178,8 +1178,7 @@ medications keeps the section about equipment, as agreed for the MVP.
 
 - Only `src/integration/equipment_demand.php`, the view and their tests
   changed; the business rule only gained the urgent figure.
-- Still tested only with a simulated PharmaFlow. The real API could not
-  be reached from the development computer on 2026-12-17 (the FEUP
-  server name does not resolve outside the FEUP network). The first real
-  call is pending, with the deployment.
+- The automated tests use a simulated PharmaFlow. The first real call
+  was made by the published MedAsset on 2026-12-17 (HTTP 200 with the
+  agreed key; dashboard checked visually in production).
 - If PharmaFlow confirms `RAD`, add it to `PHARMAFLOW_DEPARTMENT_CODES`.

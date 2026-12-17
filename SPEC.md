@@ -696,19 +696,17 @@ describes the agreed decisions and the contracts still to be agreed.
 
 ### 11.2. Features
 
-Status on the `assignment-3` branch (not deployed): the data
-prerequisites (section 11.3), the API infrastructure with the technical
-endpoint `GET /api/v1/status`, `GET /api/v1/equipment`, and the
-dashboard section "Infusion pump demand" (section 11.4)
-with a client for PharmaFlow's `GET /api/v1/equipment-demand` are
-implemented. Both contracts were agreed with PharmaFlow on 2026-12-17.
-No feature below is complete yet: MedAsset is not deployed and no real
-call between the two applications has been made.
+Status: published on gnomo on 2026-12-17 (branch `assignment-3`). The
+data prerequisites (section 11.3), the API infrastructure with
+`GET /api/v1/status`, `GET /api/v1/equipment`, and the dashboard section
+"Infusion pump demand" (section 11.4) with the client for PharmaFlow's
+`GET /api/v1/equipment-demand` are published. Both contracts were agreed
+with PharmaFlow on 2026-12-17.
 
 | Priority | Feature | Status |
 |---|---|---|
-| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | In progress: contract agreed (API.md section 4); endpoint implemented locally, not deployed |
-| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | In progress: contract agreed (API.md section 5); client and dashboard section implemented locally (section 11.4); tested only with a simulated PharmaFlow; real integration test pending |
+| Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Done on MedAsset's side: published 2026-12-17; checked with the production key (status, ICU infusion pumps, unknown department). PharmaFlow's own use not confirmed by PharmaFlow yet |
+| Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | Done: published 2026-12-17; real call to PharmaFlow with the agreed key (HTTP 200) and production dashboard checked visually by the developer |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Planned (PharmaFlow side) |
 | Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Postponed until the Must have features are complete |
 

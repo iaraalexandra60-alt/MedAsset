@@ -128,6 +128,12 @@ screen was not reported.
 | D5 | Manager, simulated scenario `unavailable` (HTTP 503) | Error message with the reason; MedAsset pump counts kept; "Not available" for the PharmaFlow figures; the rest of the dashboard works | `DashboardDemandHttpTest` | 2026-12-17: error message shown, local counts kept, external data "Not available". | Done (developer, manual, simulated data) |
 | D6 | Manager, scenarios `slow` and `invalid`, stopped simulated server, wrong key | An information message with the reason; "Not available" in every row; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
 
+### Infusion pump demand in production (Assignment 3)
+
+| ID | Action | Expected result | Automated evidence | Observed | Status |
+|---|---|---|---|---|---|
+| P1 | Production (gnomo, VPN), manager, dashboard after the publication | Real PharmaFlow numbers, no simulated-data notice, "Not reported by PharmaFlow" for Radiology | `publish_a3.ps1 -Step publish` verification (dashboard section read as the demonstration manager) | 2026-12-17: Cardiology and Emergency Department 0 open orders; ICU 2 open orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by PharmaFlow"; no simulated-data notice. | Done (developer, manual, real data) |
+
 ### Access refusals (type the address directly)
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |

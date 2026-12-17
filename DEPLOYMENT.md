@@ -1,6 +1,12 @@
 # MedAsset - FEUP Deployment Guide
 
-**Status:** deployed on 2026-11-21 (commit `ad7fa3f`), steps 1 to 10
+**Status (Assignment 3):** published on 2026-12-17 with the scripts of
+"Assignment 3 publication" (database migrated, new version in
+`~/medasset_app_a3`, API and PharmaFlow client working); results in
+"Execution record". The Assignment 2 folder `~/medasset_app` and the
+backups are kept for rollback.
+
+**Status (Assignment 2):** deployed on 2026-11-21 (commit `ad7fa3f`), steps 1 to 10
 executed by the developer with explicit authorization; results in
 "Execution record" below. The application works with the FEUP VPN (or
 on the FEUP network). It is **not reachable from the public Internet**:
@@ -1238,3 +1244,26 @@ EQ-0011, 11 equipment items, infusion pumps CARD 1, ED 1, ICU 2, ONC 2,
 application still hidden. The new version is installed in
 `~/medasset_app_a3`; `~/medasset_app` is unchanged. Publication
 authorized by the developer afterwards.
+
+### 2026-12-17 - Publication of the new version (developer)
+
+`deploy/publish_a3.ps1 -Step publish` (keys written into the new
+configuration, database section unchanged; `app_root.php` points to
+`~/medasset_app_a3`; `index.php`, `api.php`, `assets/app.css` and
+`.htaccess` installed) with the verification in the same session.
+Reported by the developer: **MedAsset publication: PASSED** and
+**PharmaFlow communication: PASSED** (sign-in page, private
+configuration not reachable, API refused without key and answering with
+the MedAsset key, `api.php` fallback, ICU infusion pumps, unknown
+department 404, row counts equal to the backup, dashboard as the
+demonstration manager without the simulated-data notice, real
+`GET equipment-demand` of PharmaFlow with the agreed key).
+
+Visual check of the production dashboard by the developer: Cardiology
+and Emergency Department 0 open orders; Intensive Care Unit 2 open
+orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by
+PharmaFlow"; no simulated-data notice.
+
+Still pending: PharmaFlow's confirmation of the key fingerprints and of
+its own calls to `GET /api/v1/equipment`; clean-up of phase 8 (keep the
+backups until the Assignment is graded).

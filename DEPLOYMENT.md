@@ -437,35 +437,37 @@ Local commands in this phase run in **PowerShell** (password prompts of
 | `%LOCALAPPDATA%\medasset-backups` | The production dump (private; contains the demonstration password hashes) |
 | `%LOCALAPPDATA%\medasset-pg17-rehearsal` | Temporary PostgreSQL 17 instance for the restore and migration rehearsal |
 
-1. **Local tools.** Download the PostgreSQL **17.x** "binaries" zip for
-   Windows x86-64 from the official EDB page
-   (`https://www.enterprisedb.com/download-postgresql-binaries`), extract
-   it to `%LOCALAPPDATA%\pgsql17` and check:
+1. **Local tools** (done on 2026-12-17, see the execution record):
+   PostgreSQL 17.12 binaries in `%LOCALAPPDATA%\pgsql17`. Check them at
+   any time with fictional data only (temporary instance on
+   `127.0.0.1:5434`, deleted afterwards; it also rehearses the rollback
+   method and a read-only session):
 
    ```powershell
-   $P17 = "$env:LOCALAPPDATA\pgsql17\pgsql\bin"
-   & "$P17\pg_dump.exe" --version; & "$P17\pg_restore.exe" --version; & "$P17\psql.exe" --version
+   powershell -ExecutionPolicy Bypass -File deploy\pg17_selftest.ps1
    ```
 
-   Expected: `17.x` for the three tools.
-2. **Tunnel** (local, a second PowerShell window, kept open). The database
-   host, name and user are those of `config/local.production.php`; read
-   them in the SSH session if needed, without sending them to anyone:
+   Expected: `Self-test: PASSED`.
+2. **Tunnel and read-only connection check** in one script. It checks
+   the tools, the VPN and the local port, opens the SSH tunnel in a
+   separate window (127.0.0.1:15432 -> database host:5432 via gnomo),
+   runs `psql` with `default_transaction_read_only=on`, and closes the
+   tunnel. The first run asks the FEUP user, database host, name and
+   user (kept only in `%LOCALAPPDATA%\medasset-deploy\connection.json`,
+   never printed); passwords are typed only at the `ssh` and `psql`
+   prompts:
 
    ```powershell
-   ssh -N -L 127.0.0.1:15432:<database host>:5432 <user>@gnomo.fe.up.pt
+   powershell -ExecutionPolicy Bypass -File deploy\production_readonly_check.ps1
    ```
 
-   Port `15432` on the development computer now leads to the database.
-   It listens only on `127.0.0.1`. Close the window (Ctrl+C) when done.
-3. **Connection check (read-only):**
-
-   ```powershell
-   & "$P17\psql.exe" -h 127.0.0.1 -p 15432 -U <database user> -d <database name> -W -c "SHOW server_version" -c "SELECT count(*) FROM medasset.equipment"
-   ```
-
-   Expected: `17.12` and the equipment count of phase S (6). The
-   password is typed at the prompt, never in the command.
+   Expected: `PostgreSQL server: 17.12`, `Read-only session: on`,
+   `Connected as the configured user: yes`, the row counts of phase S,
+   `Tunnel closed: yes`.
+3. The same tunnel (`ssh -N -L 127.0.0.1:15432:<database host>:5432
+   <user>@gnomo.fe.up.pt`, in its own window) is used by the backup and
+   restore commands below; `$P17` is
+   `"$env:LOCALAPPDATA\pgsql17\pgsql\bin"`.
 4. **Code backup on the server** (SSH session):
 
    ```
@@ -1038,3 +1040,16 @@ and removed afterwards. Results reported by the developer.
 | Migration 001 compatible | yes |
 
 Nothing was changed on the server or in the database.
+
+### 2026-12-17 - PostgreSQL 17 tools on the development computer (agent)
+
+| Check | Result |
+|---|---|
+| Download | `postgresql-17.12-2-windows-x64-binaries.zip` from `get.enterprisedb.com` (HTTPS), 386 262 342 bytes (equal to the announced size), SHA-256 `520c8c6f19abb3b31fa83ec5e486e2f769eedd7593d94e60a7cda8a5bfb4df91`; all entries under `pgsql/`, none with `../`; zip deleted after extraction |
+| Location | `%LOCALAPPDATA%\pgsql17` (outside OneDrive and Git); no installer, no service, no administrator rights |
+| Versions | `pg_dump`, `pg_restore`, `psql`, `initdb`, `pg_ctl`, `createdb`: 17.12 |
+| Signatures | `pg_dump`, `pg_restore`, `psql`, `postgres`: valid, EnterpriseDB Corporation |
+| `deploy/pg17_selftest.ps1` (fictional data only) | Server 17.12; dump of one schema; rollback method (rename the changed schema, restore in one transaction): 6 rows back, migrated column absent, renamed schema kept; read-only session refuses writes; temporary instance removed. `Self-test: PASSED` |
+| `deploy/production_readonly_check.ps1 -PrerequisitesOnly` | psql 17, ssh client, gnomo resolves (VPN), port 15432 free: all yes. The production connection itself needs the developer's passwords and was not run by the agent |
+
+Nothing on gnomo or in the production database was changed.

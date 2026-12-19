@@ -612,8 +612,10 @@ UI improvements of the integration (2026-12-19, commit `c36eb70` and
 the follow-up): regression tests only, as agreed: Unit and Integration
 `OK (472 tests, 1665 assertions)` on PHP 8.5.12; dashboard, work order,
 equipment and external report HTTP tests `OK (75 tests, 850 assertions)`
-on PHP 8.5.12 and PHP 8.3.36. Visual check pending (MANUAL_REVIEW.md U1,
-U2). Full suite to run at the final validation.
+on PHP 8.5.12 and PHP 8.3.36. Visual check approved by the developer
+(MANUAL_REVIEW.md U1, U2); automated checks on the preview U3 to U6
+(phone-sized screen not checked in a browser). Full suite to run at the
+final validation.
 
 Manual check X1 (2026-12-19, developer, local, simulated data): the
 whole external fault report flow in the browser passed (MANUAL_REVIEW.md

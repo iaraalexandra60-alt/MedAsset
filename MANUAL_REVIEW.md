@@ -148,15 +148,32 @@ error codes: `MedAsset_entrega\test-evidence\2026-12-19_x1-manual-check-setup\`.
 |---|---|---|---|---|---|
 | X1 | Simulated PharmaFlow report (nurse.icu03, ICU, EQ-0007) through `POST /api/v1/fault-reports`; then, in the browser, the manager assigns, the technician starts and completes, the manager approves | 201; work order #1 listed; its page and the equipment history show "by nurse.icu03 (ICU) via PharmaFlow"; EQ-0007 Unavailable until the approval, then Available | `ExternalFaultReportHttpTest` | 2026-12-19: report received; work order #1 created; "nurse.icu03 (ICU) via PharmaFlow" shown; EQ-0007 unavailable; assigned, started and completed; still unavailable until approval; approved; EQ-0007 Available again; full maintenance history with the external nurse. | Done (developer, manual, local, simulated data) |
 
-### UI of the integration (Assignment 3, local preview, pending)
+### UI of the integration (Assignment 3, local preview)
 
 Local preview with fictional data and a simulated PharmaFlow
-(`%LOCALAPPDATA%\medasset-ui-preview`, 2026-12-19).
+(`%LOCALAPPDATA%\medasset-ui-preview`, commit `c36eb70`, 2026-12-19;
+deleted afterwards). Not production, not the development database.
 
-| ID | Action | Expected result | Automated evidence | Observed | Status |
-|---|---|---|---|---|---|
-| U1 | Manager, dashboard, scenarios `example`, `warning`, `unavailable`, `slow` | PharmaFlow state label, read time, three totals with scope and source ("Not available" when unknown), urgent orders highlighted, warnings and errors as before; readable on a phone-sized screen | `DashboardDemandHttpTest`, `DashboardHttpTest`, `DemandSummaryTest` | — | Pending |
-| U2 | Manager, work order of the PharmaFlow report and EQ-0007 history; work order of the internal report | "by nurse.icu03 (PharmaFlow user, ICU)" with a "Via PharmaFlow" label in both places; the internal report shown as before | `ExternalFaultReportHttpTest` | — | Pending |
+**Observed in the browser (developer, manual, simulated data).**
+
+| ID | Action | Expected result | Observed | Status |
+|---|---|---|---|---|
+| U1 | Manager, dashboard, "Infusion pump demand" with the simulated PharmaFlow | PharmaFlow state label, read time, three totals with scope and source, urgent orders highlighted, warnings as before | 2026-12-19: dashboard and indicators approved visually. | Done (developer, manual, local, simulated data) |
+| U2 | Manager, PharmaFlow report in the equipment history; internal report | "by nurse.icu03 (PharmaFlow user, ICU)" with "Via PharmaFlow"; internal report as before | 2026-12-19: identification of the external report in the history and the unchanged internal reports approved visually. | Done (developer, manual, local, simulated data) |
+
+**Checked automatically (agent, on the same preview, by HTTP; not
+visual).** Evidence: `MedAsset_entrega\test-evidence\2026-12-19_ui-ux-integration\preview-automated-checks.txt`.
+
+| ID | Check | Result |
+|---|---|---|
+| U3 | Work order #2: Submitted line | "by **nurse.icu03** (PharmaFlow user, ICU)" + "Via PharmaFlow", same markup as the EQ-0007 history; work order #1 (internal): "by Fictional Nurse" |
+| U4 | Scenarios `unavailable`, `slow`, `invalid` | "PharmaFlow: Not available"; the existing error messages (answered with an error / did not answer within 3 seconds / response could not be read); open and urgent totals "Not available", MedAsset pumps still counted; simulated-data notice kept |
+| U5 | Scenario `warning` | Existing warning "Radiology: 2 open orders (1 urgent)" and "No operational pump" kept; totals 5 and 1 |
+| U6 | Small screens | CSS and markup inspection only: every demand table cell has a `data-label` (25 of 25), the table becomes stacked cards and the totals one column below 40rem. **Not checked in a browser on a phone-sized screen** |
+
+Automated tests: `DashboardDemandHttpTest`, `DashboardHttpTest`,
+`DemandSummaryTest`, `ExternalFaultReportHttpTest` (README.md, results
+of 2026-12-19).
 
 ### Access refusals (type the address directly)
 

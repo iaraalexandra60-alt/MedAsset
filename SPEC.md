@@ -790,6 +790,13 @@ Limitations:
   agreed meaning of "open".
 - When the configured PharmaFlow address is a local test server, the
   section says "Simulated PharmaFlow data, for testing only."
+- Presentation (2026-12-19): a PharmaFlow state label from the request
+  made for the page ("Connected", "Connected (simulated data)", "Not
+  available", "Not configured"), the time the figures were read, and
+  three totals with their scope and source: operational pumps (every
+  department, MedAsset), reported open and urgent orders (only the
+  departments PharmaFlow reported; "Not available" instead of a number
+  when PharmaFlow data is missing). Urgent orders are highlighted.
 
 ### 11.5. External fault reporting (implemented locally, not published, D028, D029)
 

@@ -148,6 +148,16 @@ error codes: `MedAsset_entrega\test-evidence\2026-12-19_x1-manual-check-setup\`.
 |---|---|---|---|---|---|
 | X1 | Simulated PharmaFlow report (nurse.icu03, ICU, EQ-0007) through `POST /api/v1/fault-reports`; then, in the browser, the manager assigns, the technician starts and completes, the manager approves | 201; work order #1 listed; its page and the equipment history show "by nurse.icu03 (ICU) via PharmaFlow"; EQ-0007 Unavailable until the approval, then Available | `ExternalFaultReportHttpTest` | 2026-12-19: report received; work order #1 created; "nurse.icu03 (ICU) via PharmaFlow" shown; EQ-0007 unavailable; assigned, started and completed; still unavailable until approval; approved; EQ-0007 Available again; full maintenance history with the external nurse. | Done (developer, manual, local, simulated data) |
 
+### UI of the integration (Assignment 3, local preview, pending)
+
+Local preview with fictional data and a simulated PharmaFlow
+(`%LOCALAPPDATA%\medasset-ui-preview`, 2026-12-19).
+
+| ID | Action | Expected result | Automated evidence | Observed | Status |
+|---|---|---|---|---|---|
+| U1 | Manager, dashboard, scenarios `example`, `warning`, `unavailable`, `slow` | PharmaFlow state label, read time, three totals with scope and source ("Not available" when unknown), urgent orders highlighted, warnings and errors as before; readable on a phone-sized screen | `DashboardDemandHttpTest`, `DashboardHttpTest`, `DemandSummaryTest` | — | Pending |
+| U2 | Manager, work order of the PharmaFlow report and EQ-0007 history; work order of the internal report | "by nurse.icu03 (PharmaFlow user, ICU)" with a "Via PharmaFlow" label in both places; the internal report shown as before | `ExternalFaultReportHttpTest` | — | Pending |
+
 ### Access refusals (type the address directly)
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |

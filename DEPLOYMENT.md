@@ -415,13 +415,14 @@ without the user name. **Any "NO", "missing" or unknown value: stop.**
    PHP versions, and the commit to publish recorded (`git rev-parse
    --short HEAD`).
 2. Local: list of the private files (47 for the Assignment 3
-   publication; 50 since D028 and D029, with `src/external_fault_reports.php`,
-   `src/api/fault_reports.php` and migration 002) and their checksums (the file
+   publication; 51 since D028, D029 and the UI changes of 2026-12-19, with
+   `src/external_fault_reports.php`, `src/api/fault_reports.php`,
+   `views/partials/submitted_by.php` and migration 002) and their checksums (the file
    `SHA256SUMS-a3.txt` contains no secret and is uploaded with them):
 
    ```bash
    git ls-files src views database/schema.sql database/migrations database/setup/schema_setup.php database/setup/demo_data.php database/setup/setup_production_database.php database/setup/migrations.php database/setup/migrate_database.php database/setup/add_demo_equipment.php database/setup/demo_activity.php database/setup/reset_production_demo_activity.php > ../deploy-a3-files.txt
-   wc -l < ../deploy-a3-files.txt          # expected: 50 (47 before D028)
+   wc -l < ../deploy-a3-files.txt          # expected: 51 (47 before D028)
    xargs sha256sum < ../deploy-a3-files.txt > ../SHA256SUMS-a3.txt
    sha256sum public/index.php public/api.php public/assets/app.css
    ```
@@ -795,7 +796,7 @@ includes `~/medasset_app_a3`, and its local copy has no `config` folder.
 
 | # | Command | Passwords | Changes |
 |---|---|---|---|
-| 1 | `build_release.ps1` | - | Local package of the pushed commit (50 private files, with `POST /api/v1/fault-reports`) |
+| 1 | `build_release.ps1` | - | Local package of the pushed commit (51 private files, with `POST /api/v1/fault-reports`) |
 | 2 | `prepare_migration.ps1` | FEUP, database | Hides the application, backs up (structure `migration_001`), rehearses migration 002 and the rollback to `migration_001` locally (every row, Must have data) |
 | 3 | `publish_002.ps1 -Step migrate` | FEUP | **Migration 002 in production**; new version in `~/medasset_app_d028`; checks: every row of the backup unchanged, structure current, migrations 001 and 002, no external report or technical account, 11 items, pumps CARD 1, ED 1, ICU 2, ONC 2, Must have data equal with the published and the new code, still hidden |
 | 4 | `publish_002.ps1 -Step publish` | FEUP | `app_root.php` -> `~/medasset_app_d028` (keys copied with the configuration), public files, then the read-only verification (endpoints, PharmaFlow, dashboard, and `POST /api/v1/fault-reports` routed: a GET with the key answers 405; no report is created) |

@@ -562,5 +562,9 @@ which are read only when the environment is `test`.
   JSON body (content type, 16 KiB, valid JSON) and maps the result to
   201/200 and the error codes (API.md section 7).
 - **Display:** `REPORTED_BY_SQL` and `EXTERNAL_REPORT_JOIN_SQL`
-  (`src/data/fault_reports.php`) give "<username> (<department>) via
-  PharmaFlow" in the work order details and the equipment history.
+  (`src/data/fault_reports.php`) return the external user and
+  department; `views/partials/submitted_by.php` shows them with a "Via
+  PharmaFlow" label in the work order details and the equipment
+  history (internal reports unchanged).
+- **Dashboard totals:** `demand_summary()` (`src/equipment_demand.php`)
+  sums the rows already built, for display only.

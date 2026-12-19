@@ -139,7 +139,7 @@ INSERT INTO work_orders (fault_report_id, state, assigned_technician_id, assigne
     Check '4. Migrate refused with a backup older than the hiding' ($wrong.exit -eq 3 -and $wrong.info['error'] -like '*not taken after hiding*')
     $mig = Invoke-Fake (Get-Migrate002Script $ts $prefix $commit) -InputFile $package
     $ev = Test-Migration002Result $mig.info $m
-    Check '   Migrate: release checked (50 files) and installed in medasset_app_d028' ($mig.exit -eq 0 -and $mig.info['release_private_files'] -eq '50' -and $mig.info['migrated'] -eq 'yes') (Show $mig)
+    Check '   Migrate: release checked (51 files) and installed in medasset_app_d028' ($mig.exit -eq 0 -and $mig.info['release_private_files'] -eq '51' -and $mig.info['migrated'] -eq 'yes') (Show $mig)
     Check '   Checks after migration 002 (every row, structure, versions, none external, pumps, features equal, hidden)' $ev.ok ($ev.lines -join '; ')
     Check '   medasset_app_a3 untouched' (-not (Test-Path "$H\medasset_app_a3\.migrated-at") -and ((Get-Content "$H\public_html\medasset\app_root.php" -Raw) -match 'medasset_app_a3'))
     $ra = Invoke-Fake (Get-Restore002Script $ts $prefix $false)

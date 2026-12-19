@@ -608,6 +608,13 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+UI improvements of the integration (2026-12-19, commit `c36eb70` and
+the follow-up): regression tests only, as agreed: Unit and Integration
+`OK (472 tests, 1665 assertions)` on PHP 8.5.12; dashboard, work order,
+equipment and external report HTTP tests `OK (75 tests, 850 assertions)`
+on PHP 8.5.12 and PHP 8.3.36. Visual check pending (MANUAL_REVIEW.md U1,
+U2). Full suite to run at the final validation.
+
 Manual check X1 (2026-12-19, developer, local, simulated data): the
 whole external fault report flow in the browser passed (MANUAL_REVIEW.md
 X1). The temporary environment was deleted; the development database is

@@ -441,3 +441,74 @@ a.button {
     font-size: 1.75rem;
     font-weight: 700;
 }
+
+/* Infusion pump demand and PharmaFlow reports (Assignment 3). Built on
+   the existing status, figure and table styles. */
+
+.status--neutral {
+    color: var(--color-muted);
+    background: var(--color-background);
+}
+
+.status--external {
+    color: var(--color-primary-dark);
+    background: #e3effa;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.demand-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0.5rem 0;
+}
+
+.demand-figures {
+    margin: 1rem 0;
+}
+
+.figure__scope {
+    display: block;
+    margin-top: 0.125rem;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.figure__of {
+    color: var(--color-muted);
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.figure__unknown {
+    color: var(--color-muted);
+    font-size: 1.125rem;
+}
+
+.figure--alert {
+    border-left: 0.375rem solid var(--color-unavailable-text);
+}
+
+.figure--alert dd,
+.urgent-count {
+    color: var(--color-unavailable-text);
+}
+
+.demand-table td {
+    font-variant-numeric: tabular-nums;
+    vertical-align: middle;
+}
+
+@media (max-width: 40rem) {
+    .demand-figures {
+        grid-template-columns: 1fr;
+    }
+
+    .figure dd {
+        font-size: 1.5rem;
+    }
+}

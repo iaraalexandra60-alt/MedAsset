@@ -127,8 +127,11 @@ final class ExternalFaultReportHttpTest extends HttpTestCase
         $this->assertStringContainsString("index.php?page=work-order&amp;id={$created['work_order_id']}", $list->body);
         $page = $manager->get("index.php?page=work-order&id={$created['work_order_id']}");
         $this->assertSame(200, $page->status);
-        $this->assertStringContainsString('nurse.icu03 (ICU) via Automated tests', $page->body, 'External reporter traceable.');
+        $this->assertMatchesRegularExpression('#by <strong>nurse\.icu03</strong>\s*<span class="muted">\(Automated tests user, ICU\)</span>\s*<span class="status status--external" data-external-report>Via Automated tests</span>#', $page->body, 'External reporter traceable.');
         $this->assertStringContainsString('Fictional: screen goes black', $page->body);
+        $history = $manager->get("index.php?page=equipment&id={$pump}");
+        $this->assertStringContainsString('data-external-report>Via Automated tests</span>', $history->body, 'Same identification in the equipment history.');
+        $this->assertStringContainsString('<strong>nurse.icu03</strong>', $history->body);
     }
 
     public function testRepeatedRequestReturnsTheOriginalWithoutDuplicate(): void

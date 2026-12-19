@@ -69,6 +69,13 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $body = $this->dashboard();
 
         $this->assertStringContainsString('<h2 id="demand-heading">Infusion pump demand</h2>', $body);
+        $this->assertStringContainsString('data-pharmaflow-connection="simulated">PharmaFlow: Connected (simulated data)', $body);
+        $this->assertStringContainsString('Read when this page was loaded', $body);
+        $this->assertStringContainsString('data-figure="operational_pumps">2 <span class="figure__of">of 3</span>', $body, 'MedAsset pumps of every department.');
+        $this->assertStringContainsString('data-figure="reported_open_orders">5</dd>', $body, 'RAD 2 + ICU 3 (+ 0 for CARD, ED, ONC).');
+        $this->assertStringContainsString('data-figure="reported_urgent_orders">2</dd>', $body);
+        $this->assertStringContainsString('Departments reported: CARD, ED, ICU, ONC, RAD · Source: PharmaFlow', $body, 'Scope of the totals.');
+        $this->assertStringContainsString('figure figure--alert', $body, 'Urgent orders highlighted.');
         $this->assertStringContainsString('Pumps from <strong>MedAsset</strong>', $body, 'Local source identified.');
         $this->assertStringContainsString('Orders from <strong>PharmaFlow</strong>', $body, 'External source identified.');
         $this->assertStringContainsString('<th scope="col">Operational pumps <span class="muted">(MedAsset)</span></th>', $body);
@@ -276,7 +283,7 @@ final class DashboardDemandHttpTest extends HttpTestCase
         $this->assertStringContainsString('data-operational-pumps="' . $operational . '"> ' . $operational . ' <span class="muted">of ' . $total . '</span>', $row);
         $this->assertStringContainsString('data-open-orders="' . $state . '">', $row);
         $this->assertMatchesRegularExpression('#data-open-orders="' . $state . '">\s*(<span class="muted">)?' . preg_quote($orders, '#') . '\b#', $row);
-        $this->assertMatchesRegularExpression('#data-urgent-orders="' . $state . '">\s*(<span class="muted">)?' . preg_quote($urgent, '#') . '(\s|<)#u', $row);
+        $this->assertMatchesRegularExpression('#data-urgent-orders="' . $state . '">\s*(<span class="muted">|<strong class="urgent-count">)?' . preg_quote($urgent, '#') . '(\s|<)#u', $row);
         $this->assertSame($warning, str_contains($row, 'No operational pump'), "Warning state of {$code}.");
     }
 
@@ -284,6 +291,9 @@ final class DashboardDemandHttpTest extends HttpTestCase
     {
         $this->assertStringContainsString('data-demand-failure="' . $reason . '"', $body);
         $this->assertStringContainsString('Open medication orders are not available. ' . $message, $body);
+        $this->assertStringContainsString('data-pharmaflow-connection="unavailable">PharmaFlow: Not available', $body);
+        $this->assertStringContainsString('data-figure="reported_open_orders"><span class="figure__unknown">Not available</span>', $body, 'Never zero when unknown.');
+        $this->assertStringContainsString('data-figure="reported_urgent_orders"><span class="figure__unknown">Not available</span>', $body);
         $this->assertStringNotContainsString('data-demand-warning', $body);
         $this->assertStringNotContainsString('data-open-orders="reported"', $body);
     }

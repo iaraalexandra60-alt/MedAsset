@@ -304,7 +304,7 @@ function find_work_order_details(PDO $pdo, int $workOrderId): ?array
                 assigner.full_name AS assigned_by,
                 approver.full_name AS approved_by,
                 f.id AS fault_report_id, f.description, f.submitted_at,
-                ' . REPORTED_BY_SQL . ' AS reported_by,
+                ' . REPORTED_BY_SQL . ',
                 e.id AS equipment_id, e.code AS equipment_code, e.name AS equipment_name,
                 d.name AS department, e.location, '
         . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS equipment_has_pending_work_order

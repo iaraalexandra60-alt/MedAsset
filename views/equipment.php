@@ -55,7 +55,7 @@ $isAvailable = $details['availability'] === Availability::Available;
                     <h3>Fault report #<?= e($entry['fault_report_id']) ?></h3>
                     <dl class="details">
                         <dt>Submitted</dt>
-                        <dd><?= e(local_datetime($entry['submitted_at'])) ?> by <?= e($entry['reported_by']) ?></dd>
+                        <dd><?php $report = $entry; include __DIR__ . '/partials/submitted_by.php'; ?></dd>
                         <dt>Fault description</dt>
                         <dd class="user-text"><?= e($entry['description']) ?></dd>
                     </dl>

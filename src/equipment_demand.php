@@ -99,3 +99,28 @@ function medication_equipment_demand(PDO $pdo, callable $fetchDemand): array
         'unmatched_departments' => $unmatched,
     ];
 }
+
+/**
+ * Totals shown above the demand table (display only, no new rule), with
+ * their scope:
+ * - operational pumps: every MedAsset department (MedAsset data);
+ * - open and urgent orders: only the departments PharmaFlow reported
+ *   (null when PharmaFlow data is unavailable or no department was
+ *   reported: never shown as zero).
+ *
+ * @param array{failure: ?PharmaFlowFailure, rows: list<array<string, mixed>>} $demand from medication_equipment_demand()
+ * @return array{operational_pumps: int, total_pumps: int, open_orders: ?int, urgent_orders: ?int, reported_departments: list<string>}
+ */
+function demand_summary(array $demand): array
+{
+    $reported = array_values(array_filter($demand['rows'], fn (array $row): bool => $row['demand'] === DemandState::Reported));
+    $known = $demand['failure'] === null && $reported !== [];
+
+    return [
+        'operational_pumps' => array_sum(array_column($demand['rows'], 'operational_pumps')),
+        'total_pumps' => array_sum(array_column($demand['rows'], 'total_pumps')),
+        'open_orders' => $known ? array_sum(array_column($reported, 'open_orders')) : null,
+        'urgent_orders' => $known ? array_sum(array_column($reported, 'urgent_orders')) : null,
+        'reported_departments' => array_column($reported, 'department_code'),
+    ];
+}

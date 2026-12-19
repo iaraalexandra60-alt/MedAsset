@@ -80,7 +80,7 @@ $actionUrl = fn (string $route): string => page_url($route) . '&id=' . $id;
     <h2 id="report-heading">Fault report #<?= e($workOrder['fault_report_id']) ?></h2>
     <dl class="details">
         <dt>Submitted</dt>
-        <dd><?= e(local_datetime($workOrder['submitted_at'])) ?> by <?= e($workOrder['reported_by']) ?></dd>
+        <dd><?php $report = $workOrder; include __DIR__ . '/partials/submitted_by.php'; ?></dd>
         <dt>Fault description</dt>
         <dd class="user-text"><?= e($workOrder['description']) ?></dd>
     </dl>

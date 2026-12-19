@@ -9,12 +9,24 @@
  */
 
 use MedAsset\DemandState;
+use MedAsset\Integration\PharmaFlowFailure;
 
+use function MedAsset\demand_summary;
 use function MedAsset\Web\e;
+use function MedAsset\Web\local_datetime;
 use function MedAsset\Web\page_url;
 
 $counts = $dashboard['counts'];
 $indicators = $dashboard['indicators'];
+$summary = demand_summary($demand);
+// State of the PharmaFlow request made for this page.
+[$connectionClass, $connectionText, $connectionState] = match (true) {
+    $demand['failure'] === PharmaFlowFailure::NotConfigured => ['status--neutral', 'Not configured', 'not_configured'],
+    $demand['failure'] !== null => ['status--unavailable', 'Not available', 'unavailable'],
+    $demandFromLocalTestServer => ['status--available', 'Connected (simulated data)', 'simulated'],
+    default => ['status--available', 'Connected', 'connected'],
+};
+$reportedScope = $summary['reported_departments'] === [] ? 'No department reported' : 'Departments reported: ' . implode(', ', $summary['reported_departments']);
 ?>
 <h1>Dashboard</h1>
 <p class="muted">All counts and indicators use all stored records.</p>
@@ -97,6 +109,10 @@ $indicators = $dashboard['indicators'];
 
 <section aria-labelledby="demand-heading" class="dashboard-section" data-section="medication-demand">
     <h2 id="demand-heading">Infusion pump demand</h2>
+    <p class="demand-meta">
+        <span class="status <?= e($connectionClass) ?>" data-pharmaflow-connection="<?= e($connectionState) ?>">PharmaFlow: <?= e($connectionText) ?></span>
+        <span class="muted">Read when this page was loaded (<?= e(local_datetime(new \DateTimeImmutable('now'))) ?>). Reload the page for newer figures.</span>
+    </p>
     <p class="muted">
         Pumps from <strong>MedAsset</strong> (no pending work order).
         Orders from <strong>PharmaFlow</strong> (Submitted, In preparation or Partially sent).
@@ -124,7 +140,22 @@ $indicators = $dashboard['indicators'];
         </div>
     <?php endif; ?>
 
-    <table class="inventory">
+    <dl class="figures demand-figures">
+        <div class="figure">
+            <dt>Operational pumps <span class="figure__scope">All departments · Source: MedAsset</span></dt>
+            <dd data-figure="operational_pumps"><?= e($summary['operational_pumps']) ?> <span class="figure__of">of <?= e($summary['total_pumps']) ?></span></dd>
+        </div>
+        <div class="figure">
+            <dt>Reported open orders <span class="figure__scope"><?= e($reportedScope) ?> · Source: PharmaFlow</span></dt>
+            <dd data-figure="reported_open_orders"><?= $summary['open_orders'] === null ? '<span class="figure__unknown">Not available</span>' : e($summary['open_orders']) ?></dd>
+        </div>
+        <div class="figure<?= ($summary['urgent_orders'] ?? 0) > 0 ? ' figure--alert' : '' ?>">
+            <dt>Reported urgent orders <span class="figure__scope"><?= e($reportedScope) ?> · Source: PharmaFlow</span></dt>
+            <dd data-figure="reported_urgent_orders"><?= $summary['urgent_orders'] === null ? '<span class="figure__unknown">Not available</span>' : e($summary['urgent_orders']) ?></dd>
+        </div>
+    </dl>
+
+    <table class="inventory demand-table">
         <caption class="visually-hidden">Operational infusion pumps and open medication orders by department</caption>
         <thead>
         <tr>
@@ -152,7 +183,9 @@ $indicators = $dashboard['indicators'];
                     <?php endif; ?>
                 </td>
                 <td data-label="Urgent orders" data-urgent-orders="<?= e($row['demand']->value) ?>">
-                    <?php if ($row['demand'] === DemandState::Reported): ?>
+                    <?php if ($row['demand'] === DemandState::Reported && $row['urgent_orders'] > 0): ?>
+                        <strong class="urgent-count"><?= e($row['urgent_orders']) ?></strong>
+                    <?php elseif ($row['demand'] === DemandState::Reported): ?>
                         <?= e($row['urgent_orders']) ?>
                     <?php else: ?>
                         <span class="muted">—</span>

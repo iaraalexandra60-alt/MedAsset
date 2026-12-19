@@ -83,6 +83,8 @@ final class DashboardHttpTest extends HttpTestCase
 
         $this->assertStringContainsString('<h2 id="demand-heading">Infusion pump demand</h2>', $body);
         $this->assertStringContainsString('data-demand-failure="not_configured"', $body);
+        $this->assertStringContainsString('data-pharmaflow-connection="not_configured">PharmaFlow: Not configured', $body);
+        $this->assertStringContainsString('data-figure="reported_open_orders"><span class="figure__unknown">Not available</span>', $body);
         $this->assertStringContainsString('The connection to PharmaFlow is not configured.', $body);
         $this->assertStringNotContainsString('data-demand-source="local-test-server"', $body);
         $this->assertMatchesRegularExpression('#<tr data-department="ICU">.*?data-operational-pumps="1"#s', $body);

@@ -179,7 +179,7 @@ function list_equipment_history(PDO $pdo, int $equipmentId): array
         'SELECT f.id AS fault_report_id,
                 f.description,
                 f.submitted_at,
-                ' . REPORTED_BY_SQL . ' AS reported_by,
+                ' . REPORTED_BY_SQL . ',
                 w.id AS work_order_id,
                 w.state,
                 w.assigned_technician_id,

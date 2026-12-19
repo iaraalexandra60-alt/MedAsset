@@ -38,6 +38,7 @@ const API_VERSION = 'v1';
 const API_ROUTES = [
     'v1/status' => ['GET' => ['show_status', null]],
     'v1/equipment' => ['GET' => ['show_equipment', API_PERMISSION_READ_EQUIPMENT]],
+    'v1/fault-reports' => ['POST' => ['create_fault_report', API_PERMISSION_REPORT_FAULTS]],
 ];
 
 /**

@@ -29,6 +29,16 @@ const OUTCOME_IDEMPOTENCY_CONFLICT = 'idempotency_conflict';
 /** API only: the equipment belongs to another department. */
 const OUTCOME_WRONG_DEPARTMENT = 'wrong_department';
 
+/**
+ * "Reported by" of a fault report (alias f, reporter = users, x = LEFT
+ * JOIN external_fault_reports): the MedAsset user, or for a report
+ * received through the API "<username> (<department>) via <client>"
+ * (D028). Needs migration 002.
+ */
+const REPORTED_BY_SQL = "CASE WHEN x.fault_report_id IS NULL THEN reporter.full_name
+         ELSE x.reporter_name || ' (' || x.department_code || ') via ' || reporter.full_name END";
+const EXTERNAL_REPORT_JOIN_SQL = 'LEFT JOIN external_fault_reports x ON x.fault_report_id = f.id';
+
 /** Stored instead of a password hash: no password can ever match it. */
 const EXTERNAL_ACCOUNT_PASSWORD_HASH = '!external-system-account-without-sign-in';
 

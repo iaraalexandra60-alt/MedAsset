@@ -94,9 +94,8 @@ $output = match ($operation) {
         [$client, $idempotencyKey, $equipmentCode, $department] = $rawArguments;
         $result = submit_external_fault_report($pdo, $client, $idempotencyKey, [
             'equipment_code' => $equipmentCode,
-            'department' => $department,
             'description' => 'Fictional concurrent external fault report.',
-            'reported_by' => ['id' => 'PF-fictional-1', 'name' => 'Fictional Nurse', 'role' => 'nurse'],
+            'reported_by' => ['username' => 'nurse.fictional1', 'role' => 'nurse', 'department' => $department],
         ]);
         return [
             'successful' => $result->isSuccessful(),

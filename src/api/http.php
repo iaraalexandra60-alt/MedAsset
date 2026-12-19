@@ -26,6 +26,13 @@ enum ApiError: string
     case InvalidParameter = 'invalid_parameter';
     case UnknownDepartment = 'unknown_department';
     case UnknownEquipmentType = 'unknown_equipment_type';
+    // POST /api/v1/fault-reports (D028, candidate contract, API.md section 7)
+    case UnknownEquipment = 'unknown_equipment';
+    case ValidationFailed = 'validation_failed';
+    case EquipmentUnavailable = 'equipment_unavailable';
+    case IdempotencyKeyReused = 'idempotency_key_reused';
+    case UnsupportedMediaType = 'unsupported_media_type';
+    case PayloadTooLarge = 'payload_too_large';
     case ServiceUnavailable = 'service_unavailable';
     case InternalError = 'internal_error';
 
@@ -34,7 +41,11 @@ enum ApiError: string
         return match ($this) {
             self::Unauthorized => 401,
             self::HttpsRequired, self::Forbidden => 403,
-            self::NotFound, self::UnknownDepartment => 404,
+            self::NotFound, self::UnknownDepartment, self::UnknownEquipment => 404,
+            self::ValidationFailed => 422,
+            self::EquipmentUnavailable, self::IdempotencyKeyReused => 409,
+            self::UnsupportedMediaType => 415,
+            self::PayloadTooLarge => 413,
             self::InvalidParameter, self::UnknownEquipmentType => 400,
             self::MethodNotAllowed => 405,
             self::ServiceUnavailable => 503,
@@ -53,6 +64,12 @@ enum ApiError: string
             self::InvalidParameter => 'A query parameter is missing, unknown or invalid.',
             self::UnknownDepartment => 'The department does not exist.',
             self::UnknownEquipmentType => 'The equipment type does not exist.',
+            self::UnknownEquipment => 'The equipment does not exist.',
+            self::ValidationFailed => 'Some fields are missing or invalid.',
+            self::EquipmentUnavailable => 'The equipment already has a pending work order.',
+            self::IdempotencyKeyReused => 'This Idempotency-Key was already used for a different request.',
+            self::UnsupportedMediaType => 'The request body must be JSON (Content-Type: application/json).',
+            self::PayloadTooLarge => 'The request body is too large.',
             self::ServiceUnavailable => 'The API is not available.',
             self::InternalError => 'The request could not be completed.',
         };
@@ -79,14 +96,24 @@ function send_json(array $body, int $status = 200): void
 }
 
 /**
- * @return array{error: array{code: string, message: string}}
+ * Agreed error format. $message replaces the fixed message when a more
+ * precise one helps; $fields lists the invalid fields (422).
+ *
+ * @param list<string> $fields
+ * @return array{error: array<string, mixed>}
  */
-function error_body(ApiError $error): array
+function error_body(ApiError $error, ?string $message = null, array $fields = []): array
 {
-    return ['error' => ['code' => $error->value, 'message' => $error->message()]];
+    $body = ['code' => $error->value, 'message' => $message ?? $error->message()];
+    if ($fields !== []) {
+        $body['fields'] = $fields;
+    }
+
+    return ['error' => $body];
 }
 
-function send_error(ApiError $error): void
+/** @param list<string> $fields */
+function send_error(ApiError $error, ?string $message = null, array $fields = []): void
 {
-    send_json(error_body($error), $error->status());
+    send_json(error_body($error, $message, $fields), $error->status());
 }

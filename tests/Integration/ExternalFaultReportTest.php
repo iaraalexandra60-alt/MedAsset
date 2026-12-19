@@ -54,9 +54,8 @@ final class ExternalFaultReportTest extends TestCase
     {
         return array_replace_recursive([
             'equipment_code' => $code,
-            'department' => $department,
             'description' => 'Fictional external fault: occlusion alarm does not stop.',
-            'reported_by' => ['id' => 'PF-fictional-7', 'name' => 'Fictional Nurse', 'role' => 'nurse'],
+            'reported_by' => ['username' => 'nurse.fictional7', 'role' => 'nurse', 'department' => $department],
         ], $changes);
     }
 
@@ -91,7 +90,7 @@ final class ExternalFaultReportTest extends TestCase
              FROM external_fault_reports x JOIN fault_reports f ON f.id = x.fault_report_id
              JOIN users u ON u.id = f.reported_by_user_id WHERE x.fault_report_id = {$result->report['fault_report_id']}"
         )->fetch();
-        $this->assertSame(['tests', $key, 'PF-fictional-7', 'Fictional Nurse', 'nurse', 'ICU', 'external.tests', 'external_system', 'Automated tests (external report)'], array_values($record));
+        $this->assertSame(['tests', $key, 'nurse.fictional7', 'nurse.fictional7', 'nurse', 'ICU', 'external.tests', 'external_system', 'Automated tests'], array_values($record));
     }
 
     public function testTechnicalAccountCannotSignInAndIsCreatedOnce(): void
@@ -174,7 +173,7 @@ final class ExternalFaultReportTest extends TestCase
         foreach ([
             self::body($this->code($b)),
             self::body($this->code($a), 'ICU', ['description' => 'Another description.']),
-            self::body($this->code($a), 'ICU', ['reported_by' => ['id' => 'PF-other']]),
+            self::body($this->code($a), 'ICU', ['reported_by' => ['username' => 'nurse.other']]),
         ] as $other) {
             $result = submit_external_fault_report($this->pdo, 'tests', $key, $other);
             $this->assertSame('idempotency_key_reused', $result->error?->value);
@@ -218,7 +217,7 @@ final class ExternalFaultReportTest extends TestCase
         $unknown = submit_external_fault_report($this->pdo, 'tests', $this->key(), self::body('EQ-NOPE-1', 'ICU'));
 
         $this->assertSame('equipment_not_in_department', $wrong->error?->value);
-        $this->assertSame('equipment_not_found', $unknown->error?->value);
+        $this->assertSame('unknown_equipment', $unknown->error?->value);
         $this->assertSame($reports, $this->rows('fault_reports'));
     }
 
@@ -241,8 +240,8 @@ final class ExternalFaultReportTest extends TestCase
         $this->assertSame('invalid_idempotency_key', submit_external_fault_report($this->pdo, 'tests', 'short', self::body($this->code($equipment)))->error?->value);
         $this->assertSame('invalid_idempotency_key', submit_external_fault_report($this->pdo, 'tests', null, self::body($this->code($equipment)))->error?->value);
         $invalid = submit_external_fault_report($this->pdo, 'tests', $this->key(), self::body($this->code($equipment), 'ICU', ['description' => ' ']));
-        $this->assertSame('invalid_request', $invalid->error?->value);
-        $this->assertSame('description', $invalid->invalidField);
+        $this->assertSame('validation_failed', $invalid->error?->value);
+        $this->assertSame(['description'], $invalid->invalidFields);
         $this->assertSame([], $this->data->reportsFor($equipment));
     }
 }

@@ -179,7 +179,7 @@ function list_equipment_history(PDO $pdo, int $equipmentId): array
         'SELECT f.id AS fault_report_id,
                 f.description,
                 f.submitted_at,
-                reporter.full_name AS reported_by,
+                ' . REPORTED_BY_SQL . ' AS reported_by,
                 w.id AS work_order_id,
                 w.state,
                 w.assigned_technician_id,
@@ -193,6 +193,7 @@ function list_equipment_history(PDO $pdo, int $equipmentId): array
                 w.approved_at
          FROM fault_reports f
          JOIN users reporter ON reporter.id = f.reported_by_user_id
+         ' . EXTERNAL_REPORT_JOIN_SQL . '
          LEFT JOIN work_orders w ON w.fault_report_id = f.id
          LEFT JOIN users technician ON technician.id = w.assigned_technician_id
          LEFT JOIN users assigner ON assigner.id = w.assigned_by_manager_id

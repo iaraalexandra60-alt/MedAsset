@@ -17,8 +17,8 @@ use const MedAsset\ROLE_EXTERNAL_SYSTEM;
 /**
  * Authorization by API client (D028) and the technical role, over HTTP:
  * the client of the key decides what it may call; a valid key of a client
- * without permission gets 403; the external fault report endpoint is not
- * routed yet; a technical account cannot sign in to the web interface.
+ * without permission gets 403 (also on the external fault report
+ * endpoint); a technical account cannot sign in to the web interface.
  * Fictional keys exist only in these tests.
  */
 final class ApiClientPermissionHttpTest extends HttpTestCase
@@ -50,11 +50,11 @@ final class ApiClientPermissionHttpTest extends HttpTestCase
         $this->assertApiError($equipment, 403, 'forbidden');
     }
 
-    public function testExternalFaultReportEndpointIsNotPublishedYet(): void
+    public function testClientWithoutPermissionCannotReportFaults(): void
     {
-        $response = $this->client()->send('POST', 'api.php/v1/fault-reports', ['X-API-Key: ' . self::KEY]);
+        $response = $this->client()->postRaw('api.php/v1/fault-reports', '{}', 'application/json', ['X-API-Key: ' . self::LIMITED_KEY, 'Idempotency-Key: limited-client-0001']);
 
-        $this->assertApiError($response, 404, 'not_found');
+        $this->assertApiError($response, 403, 'forbidden');
     }
 
     public function testTechnicalAccountCannotSignIn(): void

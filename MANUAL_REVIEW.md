@@ -134,6 +134,12 @@ screen was not reported.
 |---|---|---|---|---|---|
 | P1 | Production (gnomo, VPN), manager, dashboard after the publication | Real PharmaFlow numbers, no simulated-data notice, "Not reported by PharmaFlow" for Radiology | `publish_a3.ps1 -Step publish` verification (dashboard section read as the demonstration manager) | 2026-12-17: Cardiology and Emergency Department 0 open orders; ICU 2 open orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by PharmaFlow"; no simulated-data notice. | Done (developer, manual, real data) |
 
+### External fault reporting (Assignment 3, local, pending)
+
+| ID | Action | Expected result | Automated evidence | Observed | Status |
+|---|---|---|---|---|---|
+| X1 | Locally, send the example request of API.md section 7 with the test key, then open the work order as a manager | 201; the work order list shows it; its page shows "Submitted ... by nurse.icu03 (ICU) via ..."; the equipment is Unavailable until approval | `ExternalFaultReportHttpTest` | — | Pending |
+
 ### Access refusals (type the address directly)
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |

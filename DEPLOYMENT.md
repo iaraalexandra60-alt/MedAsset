@@ -415,13 +415,13 @@ without the user name. **Any "NO", "missing" or unknown value: stop.**
    PHP versions, and the commit to publish recorded (`git rev-parse
    --short HEAD`).
 2. Local: list of the private files (47 for the Assignment 3
-   publication; 49 since D028, with `src/external_fault_reports.php` and
-   migration 002) and their checksums (the file
+   publication; 50 since D028 and D029, with `src/external_fault_reports.php`,
+   `src/api/fault_reports.php` and migration 002) and their checksums (the file
    `SHA256SUMS-a3.txt` contains no secret and is uploaded with them):
 
    ```bash
    git ls-files src views database/schema.sql database/migrations database/setup/schema_setup.php database/setup/demo_data.php database/setup/setup_production_database.php database/setup/migrations.php database/setup/migrate_database.php database/setup/add_demo_equipment.php database/setup/demo_activity.php database/setup/reset_production_demo_activity.php > ../deploy-a3-files.txt
-   wc -l < ../deploy-a3-files.txt          # expected: 49 (47 before D028)
+   wc -l < ../deploy-a3-files.txt          # expected: 50 (47 before D028)
    xargs sha256sum < ../deploy-a3-files.txt > ../SHA256SUMS-a3.txt
    sha256sum public/index.php public/api.php public/assets/app.css
    ```
@@ -795,10 +795,10 @@ includes `~/medasset_app_a3`, and its local copy has no `config` folder.
 
 | # | Command | Passwords | Changes |
 |---|---|---|---|
-| 1 | `build_release.ps1` | - | Local package of the pushed commit (49 private files) |
+| 1 | `build_release.ps1` | - | Local package of the pushed commit (50 private files, with `POST /api/v1/fault-reports`) |
 | 2 | `prepare_migration.ps1` | FEUP, database | Hides the application, backs up (structure `migration_001`), rehearses migration 002 and the rollback to `migration_001` locally (every row, Must have data) |
 | 3 | `publish_002.ps1 -Step migrate` | FEUP | **Migration 002 in production**; new version in `~/medasset_app_d028`; checks: every row of the backup unchanged, structure current, migrations 001 and 002, no external report or technical account, 11 items, pumps CARD 1, ED 1, ICU 2, ONC 2, Must have data equal with the published and the new code, still hidden |
-| 4 | `publish_002.ps1 -Step publish` | FEUP | `app_root.php` -> `~/medasset_app_d028` (keys copied with the configuration), public files, then the read-only verification (endpoints, PharmaFlow, dashboard) |
+| 4 | `publish_002.ps1 -Step publish` | FEUP | `app_root.php` -> `~/medasset_app_d028` (keys copied with the configuration), public files, then the read-only verification (endpoints, PharmaFlow, dashboard, and `POST /api/v1/fault-reports` routed: a GET with the key answers 405; no report is created) |
 | R1 | `production_db_rollback.ps1` | database, FEUP | Database back to the backup of step 2 (`migration_001`), migrated schema kept aside |
 | R2 | `publish_002.ps1 -Step restore-application -DatabaseRestored` | FEUP | `app_root.php` -> `~/medasset_app_a3`, public files of the published version |
 
@@ -1329,3 +1329,19 @@ and after. **PASSED.** The backup is kept in
   `test_deploy_scripts.ps1` (Assignment 2 to 3 flow) 34 checks PASSED;
   rehearsal of the real Assignment 2 backup PASSED; Must have tests
   169 PASSED on PHP 8.5 and 8.3. Nothing was run on gnomo.
+
+### 2026-12-19 - Confirmation by PharmaFlow (reported by the developer)
+
+PharmaFlow (Maria) confirmed that `GET /api/v1/equipment` works with the
+key MedAsset gave it, that its Availability warning and Equipment panel
+are published with real MedAsset data, and that the MedAsset dashboard
+receives real PharmaFlow data. Three of the four integration features
+work in production. External fault reporting: not answered yet.
+
+### 2026-12-19 - POST /api/v1/fault-reports implemented locally (agent)
+
+Candidate contract (API.md section 7, D029), not published: production
+still runs `~/medasset_app_a3` with migration 001. The migration 002
+update procedure applies unchanged; the release now has 50 private
+files, and `publish_002.ps1` also checks that the route answers (GET
+with the key: 405). Tested locally only (fictional data).

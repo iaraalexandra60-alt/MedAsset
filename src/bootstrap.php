@@ -38,3 +38,4 @@ require_once __DIR__ . '/api/http.php';
 require_once __DIR__ . '/api/auth.php';
 require_once __DIR__ . '/api/router.php';
 require_once __DIR__ . '/api/equipment.php';
+require_once __DIR__ . '/api/fault_reports.php';

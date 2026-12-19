@@ -304,13 +304,14 @@ function find_work_order_details(PDO $pdo, int $workOrderId): ?array
                 assigner.full_name AS assigned_by,
                 approver.full_name AS approved_by,
                 f.id AS fault_report_id, f.description, f.submitted_at,
-                reporter.full_name AS reported_by,
+                ' . REPORTED_BY_SQL . ' AS reported_by,
                 e.id AS equipment_id, e.code AS equipment_code, e.name AS equipment_name,
                 d.name AS department, e.location, '
         . sprintf(PENDING_WORK_ORDER_EXISTS_SQL, 'e.id') . ' AS equipment_has_pending_work_order
          FROM work_orders w
          JOIN fault_reports f ON f.id = w.fault_report_id
          JOIN users reporter ON reporter.id = f.reported_by_user_id
+         ' . EXTERNAL_REPORT_JOIN_SQL . '
          JOIN equipment e ON e.id = f.equipment_id
          JOIN departments d ON d.code = e.department_code
          LEFT JOIN users technician ON technician.id = w.assigned_technician_id

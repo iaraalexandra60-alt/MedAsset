@@ -1257,3 +1257,59 @@ equipment, which the equipment lock alone does not serialise.
 - Pending with PharmaFlow: formats of the user id and roles, which roles
   may report, departments of its users, use of `Idempotency-Key` and
   `equipment_code`.
+
+## D029 — Candidate contract of POST /api/v1/fault-reports, implemented locally
+
+**Date:** 2026-12-19
+**Status:** Accepted by the developer as a candidate. Implemented and
+tested locally on `assignment-3`, not published. Not confirmed by
+PharmaFlow.
+
+### Context
+
+PharmaFlow has not answered the questions about external fault
+reporting. Its repository (read-only copy, 2026-12-19) has
+`docs/INTEGRATION_SPEC.md` with an endpoint E2 for this feature and
+shows: users with an integer id and a lowercase `username`
+(`^[a-z0-9._]{3,40}$`), no full name, roles `nurse`, `pharmacist` and
+`admin`, each nurse in exactly one ward identified by a department code,
+and a ward equipment panel listing the ward's infusion pumps from
+`GET /api/v1/equipment`. Nothing of this was confirmed with PharmaFlow.
+
+### Decision
+
+- Implement `POST /api/v1/fault-reports` with the request and answers of
+  E2 as a **candidate** (API.md section 7), on top of D028: technical
+  account, authorization by client, idempotency with an advisory lock,
+  report and work order in one transaction.
+- Request: `equipment_code`, `description`, `reported_by` (`username`,
+  `role`, `department`), optional `source`; unknown fields ignored. The
+  username is recorded as the external user's id and name.
+- Answers: 201 with `fault_report_id`, `work_order_id`,
+  `work_order_state`, `created_at` (plus `equipment`); 200 with the
+  original body and `Idempotent-Replayed: true` on a repeat; errors in the
+  agreed format with the codes of E2 (`unknown_equipment`,
+  `validation_failed` with `fields`) and MedAsset's own cases (403, 409,
+  413, 415).
+- The equipment must belong to `reported_by.department`
+  (`422 validation_failed`); a pending work order gives
+  `409 equipment_unavailable` (MedAsset's one-pending rule).
+- The work order and the equipment history show the external user:
+  "<username> (<department>) via PharmaFlow".
+- The description follows the web form rule (meaningful text, no
+  length limit other than the 16 KiB body).
+
+### Rationale
+
+Following the request PharmaFlow already documented makes its side
+simple to build and keeps changes small if the contract is confirmed;
+the formats are in constants and one validation function, so a
+different answer from PharmaFlow changes only those.
+
+### Consequences
+
+- The work order and equipment pages read `external_fault_reports`: the
+  new code needs migration 002 (as the publication procedure does).
+- Publication only after PharmaFlow confirms (DEPLOYMENT.md, "Migration
+  002 update of the published Assignment 3"; release of 50 private
+  files).

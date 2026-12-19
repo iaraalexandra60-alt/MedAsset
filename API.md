@@ -1,16 +1,16 @@
 # MedAsset - API for the PharmaFlow Integration
 
 **Status (published on gnomo on 2026-12-17, branch `assignment-3`):**
-the decisions in section 1 are agreed with PharmaFlow. The API
-infrastructure, `GET /api/v1/status` and `GET /api/v1/equipment`
-(section 4, accepted by PharmaFlow without changes) are **published**.
-MedAsset's client for PharmaFlow's `GET /api/v1/equipment-demand`
-(section 5, agreed) is **published and has called the real PharmaFlow
-API** with the production keys (DEPLOYMENT.md, execution record of
-2026-12-17). Pending: PharmaFlow's own confirmation of the key
-fingerprints and of its calls to `GET /api/v1/equipment`, and the
-postponed `POST /api/v1/fault-reports`. See SPEC.md section 11 and
-DECISIONS.md D021 to D027.
+the decisions in section 1 are agreed with PharmaFlow. Published and
+working in production: `GET /api/v1/status`, `GET /api/v1/equipment`
+(section 4) and MedAsset's client for PharmaFlow's
+`GET /api/v1/equipment-demand` (section 5). On 2026-12-19 PharmaFlow
+(Maria) confirmed that `GET /api/v1/equipment` works with the key it
+received, that its Availability warning and Equipment panel are
+published with real MedAsset data, and that the MedAsset dashboard
+receives real PharmaFlow data. `POST /api/v1/fault-reports` (section 7)
+is **implemented locally with a CANDIDATE contract** and not published.
+See SPEC.md section 11 and DECISIONS.md D021 to D029.
 
 ## 1. Agreed decisions
 
@@ -88,7 +88,7 @@ Implemented endpoints:
 |---|---|---|---|---|
 | MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
-| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Proposed (section 7, D028); rules implemented and tested locally, not routed |
+| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Candidate (section 7, D028, D029); implemented and tested locally, not published |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
@@ -314,51 +314,97 @@ code MedAsset does not know, not added to the table.
    MedAsset shows Radiology as "Not reported by PharmaFlow".
 2. How the production keys are exchanged and changed (not generated
    yet).
-3. A first real call between the two servers once MedAsset is deployed
-   (MedAsset could not reach the FEUP server from the development
-   computer on 2026-12-17).
-4. For `POST /api/v1/fault-reports` (section 7): the format of the
-   PharmaFlow user id and the names of its roles, which roles may report
-   faults, whether each user belongs to one department, and whether
-   PharmaFlow accepts `Idempotency-Key` and `equipment_code`.
+3. Done on 2026-12-17/19: real calls in both directions work
+   (PharmaFlow's confirmation of 2026-12-19).
+4. For `POST /api/v1/fault-reports`: the points listed at the end of
+   section 7.
 
-## 7. PROPOSED contract: `POST /api/v1/fault-reports` (MedAsset, D028)
+## 7. CANDIDATE contract: `POST /api/v1/fault-reports` (MedAsset, D028, D029)
 
-> **Proposal - not routed, not published.** The rules below (client
-> authorization, idempotency, transaction) are implemented and tested
-> locally; the formats of the external user (`reported_by.id`, `role`)
-> and the maximum description length are provisional until PharmaFlow
-> confirms them.
+> **Candidate - not confirmed by PharmaFlow.** Implemented and tested
+> locally on `assignment-3`; **not published** (production still runs
+> the version without this route). It follows E2 of PharmaFlow's
+> `docs/INTEGRATION_SPEC.md` (read on 2026-12-19; that document calls
+> itself "agreed v1.0", but MedAsset has not confirmed E2 with
+> PharmaFlow). The HTTP side lives in `src/api/fault_reports.php`; the
+> rules in `src/external_fault_reports.php`.
+
+**Request**
 
 ```
 POST {MedAsset base URL}/fault-reports
 X-API-Key: <key of PharmaFlow for MedAsset>
-Idempotency-Key: <one value per report, 8-100 characters A-Z a-z 0-9 . _ : ->
+Idempotency-Key: 6f1c2b9e-0d4a-4735-8b1e-2a9c7d3f5e10
 Content-Type: application/json
 
-{"equipment_code": "EQ-0007", "department": "ICU",
- "description": "Occlusion alarm does not stop.",
- "reported_by": {"id": "PF-123", "name": "Ana Silva", "role": "nurse"}}
+{
+  "equipment_code": "EQ-0007",
+  "description": "Screen goes black after a few minutes; alarms still sound.",
+  "reported_by": { "username": "nurse.icu03", "role": "nurse", "department": "ICU" },
+  "source": "pharmaflow"
+}
 ```
 
-| Field | Rule (provisional where marked) |
+| Field | Rule |
 |---|---|
-| `equipment_code` | Code of a MedAsset equipment item (as in `GET /api/v1/equipment`) |
-| `department` | Department code; the equipment must belong to it |
-| `description` | Meaningful text, at most 2000 characters (provisional) |
-| `reported_by.id` | User id in PharmaFlow, 1-100 visible characters without spaces (provisional) |
-| `reported_by.name` | Meaningful text, at most 100 characters |
-| `reported_by.role` | Role in PharmaFlow, lowercase letters, digits and `_` (provisional; recorded only, grants nothing) |
+| `Idempotency-Key` header | Required; 8-100 characters (letters, digits, `.` `_` `:` `-`); a UUID fits. One per report |
+| `equipment_code` | Code of a MedAsset equipment item, as returned by `GET /api/v1/equipment` |
+| `description` | Required, meaningful text (the rule of MedAsset's web form). Body at most 16 KiB |
+| `reported_by.username` | PharmaFlow username, `^[a-z0-9._]{3,40}$` (candidate, from PharmaFlow's `users.username`) |
+| `reported_by.role` | PharmaFlow role, lowercase letters, digits and `_`; recorded only, grants nothing |
+| `reported_by.department` | Department code of the reporting user; the equipment must belong to it |
+| `source` | Optional; when sent, must be `pharmaflow` (the client of the key) |
 
-Unknown fields are refused. Planned answers:
+Other fields are ignored (adding optional fields is not breaking).
 
-| HTTP | Case |
-|---|---|
-| 201 | Created: fault report id and submission time, work order id and state `open`, equipment code, name and department |
-| 201 + `Idempotent-Replayed: true` | Same key and same request: the original result, nothing new created |
-| 400 | Invalid JSON or field (`invalid_request`, with the field), missing or invalid `Idempotency-Key` |
-| 401 / 403 | Invalid key / client without the `report_faults` permission (`forbidden`) |
-| 404 | Unknown equipment (`equipment_not_found`) |
-| 409 | Pending work order (`equipment_unavailable`); key reused with another request (`idempotency_key_reused`) |
-| 413 / 415 | Body too large / not JSON |
-| 422 | Equipment of another department (`equipment_not_in_department`) |
+**Responses**
+
+`201 Created` (new report) - `200 OK` with the header
+`Idempotent-Replayed: true` and the **same body** when the same
+`Idempotency-Key` is sent again with the same request:
+
+```json
+{
+  "fault_report_id": 11,
+  "work_order_id": 11,
+  "work_order_state": "open",
+  "created_at": "2026-12-19T10:42:00+00:00",
+  "equipment": { "code": "EQ-0007", "name": "Infusion Pump", "department": "ICU" }
+}
+```
+
+The replayed body is the original one, even if the work order or the
+equipment changed since. `equipment` is an extra field (not in E2).
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_parameter` | Missing or invalid `Idempotency-Key`; body that is not valid JSON |
+| 401 | `unauthorized` | Missing or invalid `X-API-Key` |
+| 403 | `forbidden` | Valid key of a client without the `report_faults` permission |
+| 404 | `unknown_equipment` | No equipment with that code |
+| 405 | `method_not_allowed` | Another method (`Allow: POST`) |
+| 409 | `equipment_unavailable` | The equipment already has a pending work order (MedAsset rule: at most one) |
+| 409 | `idempotency_key_reused` | The key was already used for a different request |
+| 413 | `payload_too_large` | Body larger than 16 KiB |
+| 415 | `unsupported_media_type` | `Content-Type` is not `application/json` |
+| 422 | `validation_failed` | Invalid fields, listed in `fields`, for example `{"error": {"code": "validation_failed", "message": "...", "fields": ["description"]}}`; also when the equipment is not in `reported_by.department` (`fields: ["reported_by.department"]`) |
+| 500 | `internal_error` | Unexpected failure (details only in the private log) |
+
+**In MedAsset** the report and its "Open" work order are created in one
+transaction (equipment lock, pending rule); the equipment becomes
+unavailable until the work order is approved; the work order and the
+equipment history show "Submitted ... by nurse.icu03 (ICU) via
+PharmaFlow". The report is recorded as made by the technical account
+"PharmaFlow" (role `external_system`, cannot sign in).
+
+**To confirm with PharmaFlow** (none of these is agreed):
+1. The request fields (`reported_by.username`, `role`, `department`,
+   optional `source`) and the `Idempotency-Key` header.
+2. The answers: 201, and 200 with the original body on a repeat; the
+   extra `equipment` field.
+3. `409 equipment_unavailable` when the equipment already has a pending
+   work order (not in E2), and `409 idempotency_key_reused`.
+4. `422 validation_failed` with `fields`, including the department
+   check; `403 forbidden`, `413`, `415`.
+5. Which PharmaFlow roles may report (MedAsset accepts any role and
+   records it; the permission comes from the key).

@@ -231,6 +231,9 @@ echo "api_status_path_info=$(c -H @"$T/in.h" "$U/api.php/v1/status")" >&2
 s="$(c -H @"$T/in.h" "$U/api/v1/equipment?department=ICU&type=infusion_pump")"
 echo "api_equipment_icu=$s $(php -r '$j=json_decode((string)file_get_contents($argv[1]),true); echo isset($j["counts"]["total"]) ? "total ".$j["counts"]["total"].", available ".$j["counts"]["available"] : "not the expected JSON";' "$T/body")" >&2
 echo "api_unknown_department=$(c -H @"$T/in.h" "$U/api/v1/equipment?department=NEU")" >&2
+# Read-only: a GET answers 405 when POST /api/v1/fault-reports is routed
+# (version with migration 002), 404 before. Nothing is created.
+echo "api_fault_reports_get=$(c -H @"$T/in.h" "$U/api/v1/fault-reports")" >&2
 PF="$(php -r '$c=require $argv[1]; echo $c["pharmaflow"]["base_url"] ?? "";' "$N/config/local.production.php")"
 s="$(c -H @"$T/out.h" "$PF/equipment-demand?type=infusion_pump")"
 echo "pharmaflow_equipment_demand=$s $(php -r '$j=json_decode((string)file_get_contents($argv[1]),true); echo is_array($j) && ($j["type"] ?? "")==="infusion_pump" ? "type infusion_pump, departments ".count($j["departments"] ?? [])." , total_open_orders ".($j["total_open_orders"] ?? "?") : "not the expected JSON";' "$T/body")" >&2

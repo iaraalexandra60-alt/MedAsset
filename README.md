@@ -608,6 +608,19 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Assignment 3, `POST /api/v1/fault-reports` implemented locally with a
+candidate contract (D029, not published; 2026-12-19, Git Bash): PHP
+8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both
+`OK (630 tests, 3336 assertions)`, exit code 0; `medasset_test` had no
+rows afterwards. New: `ExternalFaultReportHttpTest` (6, over HTTP:
+report and work order shown to the manager with "nurse.icu03 (ICU) via
+...", pump unavailable then back in service after approval, repeat
+returns the original response, two simultaneous requests from separate
+processes create one report, keys and clients, unknown equipment, wrong
+department, invalid fields, invalid JSON, missing Idempotency-Key, 405,
+413, 415); `ExternalFaultReportRulesTest` updated to the candidate
+request. Evidence: `MedAsset_entrega\test-evidence\2026-12-19_external-fault-reporting-endpoint\`.
+
 Full suite at commit `e8cc69c` (2026-12-18, Git Bash, clean tree):
 PHP 8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both
 `OK (623 tests, 3157 assertions)`, exit code 0; `medasset_test` had no

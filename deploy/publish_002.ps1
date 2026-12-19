@@ -284,6 +284,9 @@ if ($Step -in 'migrate', 'verify-migration' -and $result.info.Contains('check_sc
     $keep = 'config', 'htaccess', 'public_files', 'active_folder'
     foreach ($k in @($result.info.Keys)) { if ($k -notin $keep) { $result.info.Remove($k) } }
     Write-RemoteResult $result
+    $routed = "$($result.info['api_fault_reports_get'])" -eq '405'
+    $evaluation.lines.Add(('POST /api/v1/fault-reports routed (a GET answers 405): {0} ({1})' -f $(if ($routed) { 'OK' } else { 'FAILED' }), $result.info['api_fault_reports_get']))
+    if (-not $routed) { $evaluation.medasset = $false }
     Write-VerifyVerdict $evaluation $pfStatus
     if (-not $evaluation.medasset) {
         ''

@@ -30,6 +30,12 @@ final class HttpClient
         return $this->request('POST', $path, http_build_query($fields), $headers);
     }
 
+    /** A POST with a raw body and its content type (for example JSON for the API). */
+    public function postRaw(string $path, string $body, string $contentType, array $headers = []): HttpResponse
+    {
+        return $this->request('POST', $path, $body, $headers, $contentType);
+    }
+
     /** A request without a body and with any method (for example DELETE or PUT). */
     public function send(string $method, string $path, array $headers = []): HttpResponse
     {
@@ -46,7 +52,7 @@ final class HttpClient
         $this->cookies[$name] = $value;
     }
 
-    private function request(string $method, string $path, ?string $body, array $headers): HttpResponse
+    private function request(string $method, string $path, ?string $body, array $headers, string $contentType = 'application/x-www-form-urlencoded'): HttpResponse
     {
         $headerLines = $headers;
         if ($this->cookies !== []) {
@@ -57,7 +63,7 @@ final class HttpClient
             $headerLines[] = 'Cookie: ' . implode('; ', $pairs);
         }
         if ($body !== null) {
-            $headerLines[] = 'Content-Type: application/x-www-form-urlencoded';
+            $headerLines[] = 'Content-Type: ' . $contentType;
         }
 
         $context = stream_context_create(['http' => [

@@ -535,7 +535,7 @@ which are read only when the environment is `test`.
   real PharmaFlow base URL in the private production configuration,
   only when authorised.
 
-### 11.3. Prepared, not published: external fault reporting (D028)
+### 11.3. Implemented locally, not published: external fault reporting (D028, D029)
 
 - **Client authorization:** `authenticated_api_client()` (`src/api/auth.php`)
   returns the client of the key; `API_ROUTES` gives each route the
@@ -557,3 +557,10 @@ which are read only when the environment is `test`.
 - **Reset:** `DEMO_ACTIVITY_TABLES` includes `external_fault_reports`.
 - **Sign-in:** `authenticate_user()` and `require_signed_in_user()`
   refuse the role `external_system`.
+- **Endpoint:** `POST /api/v1/fault-reports` routed in `API_ROUTES`
+  (permission `report_faults`); `src/api/fault_reports.php` reads the
+  JSON body (content type, 16 KiB, valid JSON) and maps the result to
+  201/200 and the error codes (API.md section 7).
+- **Display:** `REPORTED_BY_SQL` and `EXTERNAL_REPORT_JOIN_SQL`
+  (`src/data/fault_reports.php`) give "<username> (<department>) via
+  PharmaFlow" in the work order details and the equipment history.

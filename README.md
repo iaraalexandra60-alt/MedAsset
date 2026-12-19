@@ -608,6 +608,11 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Manual check X1 (2026-12-19, developer, local, simulated data): the
+whole external fault report flow in the browser passed (MANUAL_REVIEW.md
+X1). The temporary environment was deleted; the development database is
+unchanged (same snapshot as after its migration on 2026-12-18).
+
 Assignment 3, `POST /api/v1/fault-reports` implemented locally with a
 candidate contract (D029, not published; 2026-12-19, Git Bash): PHP
 8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both

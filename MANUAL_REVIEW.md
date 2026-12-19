@@ -134,11 +134,19 @@ screen was not reported.
 |---|---|---|---|---|---|
 | P1 | Production (gnomo, VPN), manager, dashboard after the publication | Real PharmaFlow numbers, no simulated-data notice, "Not reported by PharmaFlow" for Radiology | `publish_a3.ps1 -Step publish` verification (dashboard section read as the demonstration manager) | 2026-12-17: Cardiology and Emergency Department 0 open orders; ICU 2 open orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by PharmaFlow"; no simulated-data notice. | Done (developer, manual, real data) |
 
-### External fault reporting (Assignment 3, local, pending)
+### External fault reporting (Assignment 3, local)
+
+**Manual check, local, with simulated data.** Temporary environment X1
+(2026-12-19): a copy of commit `d242dbb`, a temporary PostgreSQL 17 with
+fictional accounts and equipment only, the web server on
+`127.0.0.1:8010`; the PharmaFlow report was simulated with a local HTTP
+request and a fictional key. Not production, not the development
+database. The environment was deleted afterwards. Request, answers and
+error codes: `MedAsset_entrega\test-evidence\2026-12-19_x1-manual-check-setup\`.
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
-| X1 | Locally, send the example request of API.md section 7 with the test key, then open the work order as a manager | 201; the work order list shows it; its page shows "Submitted ... by nurse.icu03 (ICU) via ..."; the equipment is Unavailable until approval | `ExternalFaultReportHttpTest` | — | Pending |
+| X1 | Simulated PharmaFlow report (nurse.icu03, ICU, EQ-0007) through `POST /api/v1/fault-reports`; then, in the browser, the manager assigns, the technician starts and completes, the manager approves | 201; work order #1 listed; its page and the equipment history show "by nurse.icu03 (ICU) via PharmaFlow"; EQ-0007 Unavailable until the approval, then Available | `ExternalFaultReportHttpTest` | 2026-12-19: report received; work order #1 created; "nurse.icu03 (ICU) via PharmaFlow" shown; EQ-0007 unavailable; assigned, started and completed; still unavailable until approval; approved; EQ-0007 Available again; full maintenance history with the external nurse. | Done (developer, manual, local, simulated data) |
 
 ### Access refusals (type the address directly)
 

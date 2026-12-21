@@ -11,9 +11,10 @@ published with real MedAsset data, and that the MedAsset dashboard
 receives real PharmaFlow data. `POST /api/v1/fault-reports` (section 7)
 has an **agreed contract**: PharmaFlow (Maria) confirmed it in full
 (PharmaFlow `INTEGRATION_SPEC.md` v1.1 of 2026-12-20; reported by the
-developer on 2026-12-21, D030). It is implemented and tested locally and
-**not published yet**. See SPEC.md section 11 and DECISIONS.md D021 to
-D030.
+developer on 2026-12-21, D030). It was **published on gnomo on
+2026-12-21** with migration 002 (DEPLOYMENT.md); no fault report has been
+sent through it yet (PharmaFlow makes the first real one). See SPEC.md
+section 11 and DECISIONS.md D021 to D030.
 
 ## 1. Agreed decisions
 
@@ -91,7 +92,7 @@ Implemented endpoints:
 |---|---|---|---|---|
 | MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
-| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Agreed (section 7, D028 to D030); implemented and tested locally, not published |
+| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Agreed (section 7, D028 to D030); published on gnomo on 2026-12-21; first real report by PharmaFlow pending |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
@@ -326,10 +327,10 @@ code MedAsset does not know, not added to the table.
 
 > **Agreed with PharmaFlow** (E2 of PharmaFlow's `docs/INTEGRATION_SPEC.md`
 > v1.1, 2026-12-20; confirmation reported by the developer on
-> 2026-12-21, D030). Implemented and tested locally on `assignment-3`;
-> **not published yet** (production still runs the version without this
-> route). The HTTP side lives in `src/api/fault_reports.php`; the rules
-> in `src/external_fault_reports.php`.
+> 2026-12-21, D030). **Published on gnomo on 2026-12-21** with migration
+> 002 (a GET with the key answers 405, `Allow: POST`; no report created
+> by MedAsset's checks). The HTTP side lives in
+> `src/api/fault_reports.php`; the rules in `src/external_fault_reports.php`.
 
 **Request**
 

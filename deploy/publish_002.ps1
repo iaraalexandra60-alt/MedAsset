@@ -1,7 +1,8 @@
 # MedAsset - update of the published Assignment 3 to the version with
 # migration 002 (D028), step by step. Prepared; each step runs only with
-# the developer's explicit authorization. POST /api/v1/fault-reports
-# stays NOT routed in this version.
+# the developer's explicit authorization. This version routes
+# POST /api/v1/fault-reports (D029, D030); -Step publish and -Step verify
+# check it with a GET that must answer 405 (nothing is created).
 #
 # Before: publish_a3.ps1 -Step hide, production_backup.ps1 (it records
 # the structure migration_001) and restore_rehearsal.ps1 (rehearses
@@ -219,6 +220,27 @@ echo "web_status=$code" >&2
     return $script.Replace('@@BACKUP_TS@@', $BackupTs).Replace('@@PREFIX@@', $Prefix).Replace('@@DB_RESTORED@@', $(if ($DatabaseRestored) { '1' } else { '0' }))
 }
 
+# Verdict of -Step publish and -Step verify: the checks of publish_a3.ps1
+# plus the route of POST /api/v1/fault-reports (a GET with the key answers
+# 405). Every value is read BEFORE the details are removed from the output
+# (on 2026-12-21 the route value was read after its removal, so the check
+# reported "FAILED ()" although the server answered 405).
+function Test-Publish002Verify($Info, $Manifest) {
+    $evaluation = Test-VerifyResult $Info $Manifest
+    $routeStatus = "$($Info['api_fault_reports_get'])"
+    $routed = $routeStatus -eq '405'
+    $evaluation.lines.Add(('POST /api/v1/fault-reports routed (a GET answers 405): {0} ({1})' -f $(if ($routed) { 'OK' } else { 'FAILED' }), $routeStatus))
+    if (-not $routed) { $evaluation.medasset = $false }
+    $evaluation.pharmaflowStatus = "$($Info['pharmaflow_equipment_demand'])"
+    return $evaluation
+}
+
+# Keeps only the non-detailed values for the printed output.
+function Remove-VerifyDetails($Info) {
+    $keep = 'config', 'htaccess', 'public_files', 'active_folder'
+    foreach ($k in @($Info.Keys)) { if ($k -notin $keep) { $Info.Remove($k) } }
+}
+
 # The tests dot-source this file with $MEDASSET_PUBLISH002_LIBRARY_ONLY set.
 if ($MEDASSET_PUBLISH002_LIBRARY_ONLY) { return }
 if (-not $Step) { throw 'Choose a step: -Step migrate | verify-migration | publish | verify | restore-application' }
@@ -279,15 +301,10 @@ if ($Step -in 'migrate', 'verify-migration' -and $result.info.Contains('check_sc
         exit 1
     }
 } elseif ($Step -in 'publish', 'verify' -and $result.exit -eq 0) {
-    $evaluation = Test-VerifyResult $result.info $m
-    $pfStatus = "$($result.info['pharmaflow_equipment_demand'])"
-    $keep = 'config', 'htaccess', 'public_files', 'active_folder'
-    foreach ($k in @($result.info.Keys)) { if ($k -notin $keep) { $result.info.Remove($k) } }
+    $evaluation = Test-Publish002Verify $result.info $m
+    Remove-VerifyDetails $result.info
     Write-RemoteResult $result
-    $routed = "$($result.info['api_fault_reports_get'])" -eq '405'
-    $evaluation.lines.Add(('POST /api/v1/fault-reports routed (a GET answers 405): {0} ({1})' -f $(if ($routed) { 'OK' } else { 'FAILED' }), $result.info['api_fault_reports_get']))
-    if (-not $routed) { $evaluation.medasset = $false }
-    Write-VerifyVerdict $evaluation $pfStatus
+    Write-VerifyVerdict $evaluation $evaluation.pharmaflowStatus
     if (-not $evaluation.medasset) {
         ''
         'A check FAILED. Send this output before anything else. To go back to the published Assignment 3:'

@@ -1320,7 +1320,7 @@ different answer from PharmaFlow changes only those.
 **Date:** 2026-12-21
 **Status:** Accepted. Reported by the developer; PharmaFlow's
 `docs/INTEGRATION_SPEC.md` v1.1 (2026-12-20) records E2 as the final
-contract. Not published yet.
+contract. Published on gnomo on 2026-12-21 with migration 002.
 
 ### Context
 

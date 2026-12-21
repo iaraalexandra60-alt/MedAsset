@@ -535,7 +535,7 @@ which are read only when the environment is `test`.
   real PharmaFlow base URL in the private production configuration,
   only when authorised.
 
-### 11.3. Implemented locally, not published: external fault reporting (D028, D029)
+### 11.3. External fault reporting (D028 to D030, published on 2026-12-21)
 
 - **Client authorization:** `authenticated_api_client()` (`src/api/auth.php`)
   returns the client of the key; `API_ROUTES` gives each route the

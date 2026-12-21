@@ -158,6 +158,27 @@ INSERT INTO work_orders (fault_report_id, state, assigned_technician_id, assigne
     Check '5. Publish: app_root.php -> medasset_app_d028, keys present, new index.php' ($pb.exit -eq 0 -and $pb.info['active_folder'] -eq 'medasset_app_d028' -and (Test-Path "$H\public_html\medasset\index.php") -and $pb.info['config'] -like 'keys present*') (Show $pb)
     Check '   Verify: counts with the new code (users 5, equipment 11, departments 5)' ($pb.info['rows_users'] -eq '5' -and $pb.info['rows_equipment'] -eq '11' -and $pb.info['rows_departments'] -eq '5') (Show $pb)
 
+    # Verdict of -Step publish / -Step verify, as the script computes it: the
+    # route value must be read before the details are removed (2026-12-21).
+    $newInfo = {
+        param([string]$Route)
+        $i = [ordered]@{ active_folder = 'medasset_app_d028'; config = 'keys present'; public_files = './index.php'
+            web_sign_in_page = '200 (password field: 1)'; web_private_config_url = '403'; api_status_without_key = '401'
+            api_status_with_key = '200'; api_status_path_info = '200'; api_equipment_icu = '200 total 2, available 2'
+            api_unknown_department = '404'; api_fault_reports_get = $Route; rows_equipment = '11'; rows_departments = '5'
+            dashboard_sign_in = '303'; dashboard_page = '200'; dashboard_simulated_notice = 'no'; dashboard_demand = 'reported'
+            pharmaflow_equipment_demand = '200 type infusion_pump, departments 4' }
+        foreach ($t in 'users', 'fault_reports', 'work_orders') { $i["rows_$t"] = "$($m.fingerprints.$t.rows)" }
+        return $i
+    }
+    $info = & $newInfo '405'
+    $ok = Test-Publish002Verify $info $m
+    Remove-VerifyDetails $info
+    Check '   Verify verdict: route 405 gives MedAsset PASSED and the line shows 405 (after the details are removed)' ($ok.medasset -and $ok.pharmaflow -and ($ok.lines -contains 'POST /api/v1/fault-reports routed (a GET answers 405): OK (405)') -and -not $info.Contains('api_fault_reports_get')) ($ok.lines -join ' | ')
+    $info = & $newInfo '404'
+    $bad = Test-Publish002Verify $info $m
+    Check '   Verify verdict: route 404 gives MedAsset FAILED and shows 404' (-not $bad.medasset -and ($bad.lines -contains 'POST /api/v1/fault-reports routed (a GET answers 405): FAILED (404)')) ($bad.lines -join ' | ')
+
     # --- 6. Rollback: database, then application ---------------------------------
     $rb = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'production_db_rollback.ps1') -Dump $dump -TestPort $Port -TestRole $Role -TestDatabase $Db 2>&1
     Check '6. DB rollback to migration_001: data equal to the backup' ($LASTEXITCODE -eq 0 -and (($rb -join ' ') -match 'Structure: migration_001 \(as in the backup\)') -and (($rb -join ' ') -match 'Database rollback: PASSED')) ($rb -join ' | ')

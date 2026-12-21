@@ -584,7 +584,7 @@ MT = Maintenance Technician.
 | Approve return to service (completed order awaiting approval) | No | Any CEM | No |
 | View the dashboard | No | Yes | No |
 
-Through the API (D028, prepared, not published), fault reports come
+Through the API (D028, published on 2026-12-21), fault reports come
 only from an authenticated client with the `report_faults` permission
 (PharmaFlow), on behalf of a user of that client; the technical account
 of the client ("External system") has no permission in this matrix and
@@ -714,7 +714,7 @@ with PharmaFlow on 2026-12-17.
 | Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Done: published 2026-12-17; PharmaFlow's Availability warning uses it with real data (confirmed by PharmaFlow on 2026-12-19) |
 | Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | Done: published 2026-12-17; real call to PharmaFlow with the agreed key (HTTP 200) and production dashboard checked visually by the developer |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Done (PharmaFlow side): Equipment panel published with real MedAsset data, confirmed by PharmaFlow on 2026-12-19 |
-| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Implemented locally with the contract agreed with PharmaFlow (section 11.5, API.md section 7, D028 to D030); not published yet |
+| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Implemented locally with the contract agreed with PharmaFlow (section 11.5, API.md section 7, D028 to D030); published on gnomo on 2026-12-21; first real report by PharmaFlow pending |
 
 Rules:
 - An infusion pump is available when it has no pending work order
@@ -798,7 +798,7 @@ Limitations:
   departments PharmaFlow reported; "Not available" instead of a number
   when PharmaFlow data is missing). Urgent orders are highlighted.
 
-### 11.5. External fault reporting (implemented locally, not published, D028 to D030)
+### 11.5. External fault reporting (published on 2026-12-21, D028 to D030)
 
 A fault reported in PharmaFlow creates a fault report and its "Open"
 work order in MedAsset, as the web form does (same equipment locking,
@@ -821,4 +821,5 @@ same pending rule).
   (API.md section 7, D030): `equipment_code`, `description`,
   `reported_by` (`username`, `role`, `department`). The work order and
   the equipment history show "<username> (PharmaFlow user,
-  <department>)" with a "Via PharmaFlow" label. Not published yet.
+  <department>)" with a "Via PharmaFlow" label. Published on gnomo on
+  2026-12-21 with migration 002.

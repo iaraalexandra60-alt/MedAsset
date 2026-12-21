@@ -29,8 +29,8 @@ The FEUP hosting checks and publication are still pending.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Technical structure, locking procedure, security, testing and environment requirements. |
 | [DECISIONS.md](DECISIONS.md) | Recorded decisions and their reasons. |
 | [CLAUDE.md](CLAUDE.md) | Instructions for the coding agent. |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Step-by-step FEUP deployment guide with exact folders, file paths, the temporary diagnostic page (`deploy/feup_diagnostic.php`) and the checks. Prepared, not executed. |
-| [API.md](API.md) | PharmaFlow integration (Assignment 3): agreed decisions and draft endpoint contracts, not agreed yet. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Step-by-step FEUP deployment guide with exact folders, file paths, the temporary diagnostic page (`deploy/feup_diagnostic.php`) and the checks, with the execution record (Assignment 2 on 2026-11-21; Assignment 3 on 2026-12-17; migration 002 on 2026-12-21). |
+| [API.md](API.md) | PharmaFlow integration (Assignment 3): agreed decisions and endpoint contracts. |
 | [MANUAL_REVIEW.md](MANUAL_REVIEW.md) | Manual interface checks per screen (SPEC.md section 10.2): action, expected result, automated evidence, observed result and status. |
 
 ## Verified setup
@@ -607,6 +607,12 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ```
 
 ### Current results
+
+Verification fix after the publication with migration 002 (2026-12-21,
+local, fictional data): `deploy\test_deploy_002.ps1` 18 checks PASSED
+(2 new checks of the publish/verify verdict) and
+`deploy\test_deploy_scripts.ps1` 34 checks PASSED. Evidence:
+`MedAsset_entrega\test-evidence\2026-12-21_verify-route-fix\`.
 
 Final validation before the publication with migration 002 (2026-12-21,
 Git Bash, code of commit `5015e97`): PHP 8.5.12 + PHPUnit 13.4.7 and

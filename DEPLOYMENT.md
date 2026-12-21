@@ -781,10 +781,10 @@ After the tests pass and PharmaFlow confirms:
   2026-11-21);
 - update "Status" at the top of this guide.
 
-## Migration 002 update of the published Assignment 3 (prepared, not executed)
+## Migration 002 update of the published Assignment 3 (executed on 2026-12-21)
 
-Prepared on 2026-12-18 (D028). **Nothing here has been run on gnomo.**
-Each step needs the developer's authorization. Since 2026-12-19 this
+Prepared on 2026-12-18 (D028); executed by the developer on 2026-12-21
+(execution record below). Each step needs the developer's authorization. Since 2026-12-19 this
 version also routes `POST /api/v1/fault-reports` (contract agreed with
 PharmaFlow on 2026-12-21, D030).
 
@@ -1378,3 +1378,50 @@ migration 002 is prepared and needs the developer's authorization.
   passed).
 - Nothing was run on gnomo; production still runs `~/medasset_app_a3`
   with migration 001.
+
+### 2026-12-21 - Preparation, migration 002 and publication (developer)
+
+Results reported by the developer (screenshots); the local files were
+checked by the agent.
+
+- `prepare_migration.ps1`: **Preparation PASSED**. Backup
+  `db-20261221T184230Z` (structure `migration_001`; departments 5,
+  users 5, equipment 11, fault reports 10, work orders 10): dump SHA-256
+  equal in the manifest, on gnomo and locally; `pg_restore --list`
+  readable; code backups as recorded. Rehearsal PASSED (restore, data
+  preserved, migration 002, rollback to `migration_001`). Evidence
+  `MedAsset_entrega\test-evidence\2026-12-21_assignment3-restore-rehearsal\`.
+- `publish_002.ps1 -Step migrate` with release `610945e`: all checks OK
+  (reported by the developer).
+- `publish_002.ps1 -Step publish`: `PharmaFlow communication: PASSED`;
+  `MedAsset publication: FAILED` with the single line
+  `POST /api/v1/fault-reports routed (a GET answers 405): FAILED ()`.
+
+**Cause (script, not the application):** the local part of
+`publish_002.ps1` removed the detailed values from the remote result
+(to keep them off the screen) **before** reading
+`api_fault_reports_get`, so it compared an empty value with 405. The
+local tests did not cover this evaluation (they call the remote scripts
+directly). Introduced in `d242dbb`.
+
+**Read-only diagnosis** (developer, 2026-12-21, script outside the
+repository, `MedAsset_entrega\diagnostics\diagnose_fault_reports_route.ps1`;
+GET requests and SELECT queries only, no report created): GET
+`/api/v1/fault-reports` and `/api.php/v1/fault-reports` with the key
+405 with `Allow: POST`; unknown path 404; active folder
+`medasset_app_d028`, migration marker present; migrations 001 and 002
+recorded; no external report and no technical account; row counts equal
+to the backup; no errors in the private log. From the agent's computer
+(no key): sign-in page 200, new `app.css` served, API without key 401.
+
+**Fix** (no change to the published code: the release holds only `src`,
+`views`, `database` and `public`): `Test-Publish002Verify` reads every
+value before `Remove-VerifyDetails` removes the details; two new checks
+in `test_deploy_002.ps1` (route 405 gives PASSED and keeps the value;
+404 gives FAILED). `prepare_migration.ps1` no longer suggests
+`publish_a3.ps1 -Step restore-application` (that restores the
+Assignment 2 files) but moving back the `index.php` kept by the hide
+step. Tests: 18 and 34 checks PASSED (local, fictional data).
+
+Pending: the official read-only `publish_002.ps1 -Step verify`; the
+first real report from PharmaFlow.

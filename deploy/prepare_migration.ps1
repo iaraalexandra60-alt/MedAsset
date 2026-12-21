@@ -7,8 +7,10 @@
 #  3. production_backup.ps1       (database password; FEUP password twice)
 #  4. restore_rehearsal.ps1       (local only) on that new backup
 # Stops at the first failure. The application then stays hidden: run the
-# failed step again, or bring it back with
-#   publish_a3.ps1 -Step restore-application
+# failed step again, or bring the published version back by moving back the
+# index.php that -Step hide kept (the only file it moves; no database or
+# code change). Not publish_a3.ps1 -Step restore-application: that restores
+# the Assignment 2 files.
 #
 # Usage (PowerShell, VPN connected):
 #   powershell -ExecutionPolicy Bypass -File deploy\prepare_migration.ps1
@@ -24,8 +26,9 @@ function Invoke-Child([string]$Title, [string]$Script, [string[]]$Arguments = @(
     if ($LASTEXITCODE -ne 0) {
         ''
         "STOPPED: '$Title' did not pass. Nothing else was run; the migration was not started."
-        'The application may be hidden. Run this script again, or bring the application back with:'
-        '  powershell -ExecutionPolicy Bypass -File deploy\publish_a3.ps1 -Step restore-application'
+        'The application may be hidden. Run this script again, or bring the published version back'
+        '(moves back the index.php kept by the hide step; nothing else changes):'
+        ("  ssh {0}@gnomo.fe.up.pt 'f=`$(ls -t ~/medasset_backups/index.php.hidden-* | head -1); test -f `${{f:-none}} && test ! -e ~/public_html/medasset/index.php && mv `$f ~/public_html/medasset/index.php && chmod 644 ~/public_html/medasset/index.php && echo state=restored'" -f $settings.feup_user)
         exit 1
     }
 }

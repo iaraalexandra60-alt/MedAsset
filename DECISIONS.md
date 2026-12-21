@@ -1359,3 +1359,61 @@ means MedAsset does not depend on another system's rules.
   original answer (200, `Idempotent-Replayed: true`) and never a
   duplicate, as tested in `ExternalFaultReportConcurrencyTest` and
   `ExternalFaultReportHttpTest`.
+
+## D031 — Rotation of the exposed demonstration passwords
+
+**Date:** 2026-12-21
+**Status:** Accepted by the developer. Script prepared and tested locally
+with fictional data; not run in production yet.
+
+### Context
+
+During a read-only audit, an agent command printed by mistake the
+passwords of `demo.manager1` and `demo.manager2` (taken from the delivery
+document `MedAsset_Delivery_v3.docx`). They appeared in the agent
+session only; they are not in Git, in the GitHub history or in any other
+file found (checked without printing them). The values were not reused
+for other accounts or configurations found locally. A later check found
+that the same output also showed 15 of the 16 characters of the
+password of `demo.technician2` (the document splits it into two text
+runs); including that account is a separate decision of the developer.
+
+### Decision
+
+- Change only those two accounts, and only if the current password
+  still equals the exposed value (`deploy/rotate_demo_passwords.ps1`).
+- New passwords are generated on gnomo (16 random characters, the
+  generator of the demonstration accounts) and written only to the
+  private files `config/local.production-demo-accounts.txt` of every
+  application folder (mode 600). They never appear in the output, in
+  command lines, in logs, in Git or in test evidence.
+- Recovery between the database and the files: the new files are
+  written first next to the current ones (`*.rotation-new`), then the
+  hashes change in one transaction, then the files are moved into place.
+  After an interruption, `-Step recover` installs the pending files if
+  the database already has those passwords, or discards them if not. A
+  new rotation is refused while files are pending.
+- Sessions: not invalidated per account. The application keeps only the
+  user id in the session and uses PHP's default session storage, shared
+  by the server and not listable, so a selective invalidation would need
+  an application change, which is avoided in the final phase. Open
+  sessions end when the browser closes (cookie lifetime 0) or when PHP
+  removes idle sessions (`session.gc_maxlifetime`, 1440 s by default; the
+  value on gnomo is shown by `-Step check`).
+- After the rotation: `publish_002.ps1 -Step verify` and a new backup.
+  `production_backup.ps1` now also backs up `~/medasset_app_d028` (the
+  published folder), still without any `config` folder in the local
+  copy, and sends the dump without the UTF-8 BOM problem.
+
+### Consequences
+
+- No application code changes; the API keys, the PharmaFlow integration
+  and the other accounts are not touched (tested: other users' rows
+  unchanged).
+- The delivery document and any credentials already given to the
+  professors must be updated with the new passwords, read by the
+  developer in their own SSH session.
+- Backups taken before the rotation still hold the old values (hashes
+  in the dumps, plain text in the server code backups) until the
+  clean-up of phase 8. A database rollback to such a backup brings the
+  old passwords back and would need a new rotation.

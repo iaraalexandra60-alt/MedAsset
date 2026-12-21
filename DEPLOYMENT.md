@@ -1010,6 +1010,28 @@ Do not run `setup_production_database.php` again afterwards unless the
 demonstration fault on EQ-0003 should come back: it creates that fault
 when EQ-0003 has no report.
 
+## Demonstration password rotation (D031, prepared, not executed)
+
+Only for `demo.manager1` and `demo.manager2`, and only where the current
+password still equals the value exposed on 2026-12-21. Each step runs in
+the developer's own PowerShell window (FEUP password typed there), with
+the VPN connected.
+
+| # | Command | Changes |
+|---|---|---|
+| 1 | `deploy\rotate_demo_passwords.ps1 -Step check` | Nothing: per account, whether the current password is still the exposed one, whether the private files agree with the database, pending files, PHP session settings |
+| 2 | `deploy\rotate_demo_passwords.ps1 -Step apply` (phrase `ROTATE DEMO PASSWORDS`) | New random passwords generated on gnomo; staged files, one database transaction, files moved into place; checks and an HTTPS sign-in per rotated account |
+| R | `deploy\rotate_demo_passwords.ps1 -Step recover` (phrase `RECOVER ROTATION`) | Only after an interrupted apply: installs or discards the pending `*.rotation-new` files |
+| 3 | `deploy\publish_002.ps1 -Step verify` | Nothing (read-only): sign-in of `demo.manager1`, API, PharmaFlow |
+| 4 | `deploy\production_backup.ps1` | New backup (database and code, including `~/medasset_app_d028`); earlier backups kept |
+
+The exposed values are read in memory from
+`MedAsset_entrega\MedAsset_Delivery_v3.docx` and sent on stdin. The new
+passwords are read by the developer only in their own SSH session
+(`grep demo.manager ~/medasset_app_d028/config/local.production-demo-accounts.txt`)
+to update the delivery document. Tested locally with fictional data
+(`deploy\test_rotate_demo_passwords.ps1`).
+
 ## Rollback
 
 - Hide the application: `rm ~/public_html/medasset/index.php` (or
@@ -1442,3 +1464,20 @@ Step 'verify' finished.
 The publication with migration 002 is complete. Next: visual check of
 the published application by the developer and the first real fault
 report from PharmaFlow (Maria).
+
+### 2026-12-21 - Demonstration password rotation prepared (agent, local, fictional data)
+
+`deploy/rotate_demo_passwords.ps1` (D031) and its test
+`deploy/test_rotate_demo_passwords.ps1`: 14 checks PASSED (exposed values
+read cell by cell from the document table, also when a value is split
+into two text runs; check; failure before the database change and
+recover (discarded); apply refused while pending; failure after the
+database change and recover (installed); apply of both accounts with the
+other users unchanged; only the account that still has the exposed
+value; no password, old or new, in any output or in the remote script).
+`production_backup.ps1`: backs up `~/medasset_app_d028` too, without its
+`config` in the local copy (checked on a fictional home), and uses the
+BOM-free process start. `test_deploy_002.ps1` 18 and
+`test_deploy_scripts.ps1` 34 checks PASSED. Evidence
+`MedAsset_entrega\test-evidence\2026-12-21_demo-password-rotation\`.
+Nothing was run on gnomo; no credential was changed.

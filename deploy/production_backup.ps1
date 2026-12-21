@@ -107,8 +107,9 @@ B="`$HOME/medasset_backups"
 mkdir -p "`$B" && chmod 700 "`$B"
 d="`$B/${prefix}db-$ts.dump"; c="`$B/${prefix}code-$ts.tar.gz"
 # Every application folder that exists (medasset_app_a3 since the
-# Assignment 3 publication) and the public folder.
-dirs="medasset_app"; [ -d "`$HOME/medasset_app_a3" ] && dirs="`$dirs medasset_app_a3"; dirs="`$dirs public_html/medasset"
+# Assignment 3 publication, medasset_app_d028 since migration 002) and the
+# public folder.
+dirs="medasset_app"; for f in medasset_app_a3 medasset_app_d028; do [ -d "`$HOME/`$f" ] && dirs="`$dirs `$f"; done; dirs="`$dirs public_html/medasset"
 if [ -e "`$d" ] || [ -e "`$c" ]; then echo "error=backup files already exist" >&2; exit 3; fi
 cat > "`$d"
 echo "server_dump_sha256=`$(sha256sum "`$d" | cut -d' ' -f1)" >&2
@@ -117,7 +118,7 @@ echo "server_code_sha256=`$(sha256sum "`$c" | cut -d' ' -f1)" >&2
 echo "server_code_entries=`$(tar -tzf "`$c" | wc -l)" >&2
 echo "server_folder_mode=`$(stat -c %a "`$B")" >&2
 echo "server_file_modes=`$(stat -c %a "`$d" "`$c" | sort -u | tr '\n' ' ')" >&2
-tar -C "`$HOME" -czf - --exclude=medasset_app/config --exclude=medasset_app_a3/config `$dirs
+tar -C "`$HOME" -czf - --exclude=medasset_app/config --exclude=medasset_app_a3/config --exclude=medasset_app_d028/config `$dirs
 "@
 $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($remote -replace "`r", '')))
 'Copying the dump to gnomo and backing up the code. Type your FEUP password below if ssh asks for it.'
@@ -125,7 +126,7 @@ $psi = New-Object Diagnostics.ProcessStartInfo 'ssh'
 $psi.Arguments = "-o ConnectTimeout=15 $($settings.feup_user)@$Gnomo `"bash <(echo $encoded | base64 -d)`""
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-$process = [Diagnostics.Process]::Start($psi)
+$process = Start-ProcessWithoutBom $psi
 $errTask = $process.StandardError.ReadToEndAsync()
 $outFile = [IO.File]::Create($localCode)
 $copyTask = $process.StandardOutput.BaseStream.CopyToAsync($outFile)
@@ -138,7 +139,7 @@ if ($process.ExitCode -ne 0) {
     throw ('The SSH session failed' + $(if ($remoteInfo['error']) { ': ' + $remoteInfo['error'] } else { ' (FEUP password or connection).' }) + ' The local dump is kept.')
 }
 $localEntries = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Measure-Object).Count
-$configInLocal = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Where-Object { $_ -match '^medasset_app(_a3)?/config/' } | Measure-Object).Count
+$configInLocal = (& "$env:SystemRoot\System32\tar.exe" -tzf $localCode | Where-Object { $_ -match '^medasset_app(_a3|_d028)?/config/' } | Measure-Object).Count
 
 $results = [ordered]@{
     'Server copy of the dump equals the local dump (SHA-256)' = ($remoteInfo['server_dump_sha256'] -eq $dumpSha)
@@ -164,7 +165,7 @@ $results.GetEnumerator() | ForEach-Object { '{0}: {1}' -f $_.Key, $(if ($_.Value
     local_code_file = Split-Path $localCode -Leaf
     local_code_sha256 = Get-Sha256 $localCode
     local_code_entries = $localEntries
-    local_code_excludes = 'medasset_app/config, medasset_app_a3/config'
+    local_code_excludes = 'medasset_app/config, medasset_app_a3/config, medasset_app_d028/config'
 } | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $manifestFile
 if ($results.Values -contains $false) { 'Backup: FAILED (see the lines above).'; exit 1 }
 'Backup: PASSED. Files in ' + $BackupDir + ' and ~/medasset_backups on gnomo. Next: deploy\restore_rehearsal.ps1'

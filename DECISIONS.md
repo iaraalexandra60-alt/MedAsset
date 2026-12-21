@@ -1262,8 +1262,8 @@ equipment, which the equipment lock alone does not serialise.
 
 **Date:** 2026-12-19
 **Status:** Accepted by the developer as a candidate. Implemented and
-tested locally on `assignment-3`, not published. Not confirmed by
-PharmaFlow.
+tested locally on `assignment-3`, not published. Confirmed by PharmaFlow
+without changes on 2026-12-21 (D030).
 
 ### Context
 
@@ -1313,3 +1313,49 @@ different answer from PharmaFlow changes only those.
 - Publication only after PharmaFlow confirms (DEPLOYMENT.md, "Migration
   002 update of the published Assignment 3"; release of 50 private
   files).
+
+
+## D030 — Contract of POST /api/v1/fault-reports confirmed by PharmaFlow
+
+**Date:** 2026-12-21
+**Status:** Accepted. Reported by the developer; PharmaFlow's
+`docs/INTEGRATION_SPEC.md` v1.1 (2026-12-20) records E2 as the final
+contract. Not published yet.
+
+### Context
+
+PharmaFlow (Maria) confirmed the whole contract of D029 (API.md
+section 7) and published its "Report fault" button. She also confirmed:
+- the username is unique, permanent and matches `^[a-z0-9._]{3,40}$`;
+- only nurses report faults in PharmaFlow, and every nurse belongs to
+  one department;
+- the description has 10 to 1000 characters;
+- one UUID per report, reused for one more attempt after a timeout;
+- every field, answer and error code of the contract.
+
+### Decision
+
+- The contract of D029 is final: no functional change to MedAsset.
+- MedAsset keeps its own checks: any meaningful description within the
+  16 KiB body (PharmaFlow's 10 to 1000 characters always fits), any role
+  is recorded, and the permission comes from the key, not the role.
+- PharmaFlow's specification puts "wrong types" under 400; MedAsset
+  answers 422 `validation_failed` for a field of the wrong type. This is
+  recorded as a wording difference and not changed: PharmaFlow always
+  sends strings and handles both as a refusal it does not retry.
+
+### Rationale
+
+PharmaFlow's rules are stricter than MedAsset's, so every request it
+sends is accepted by MedAsset's checks. Keeping MedAsset's own rules
+means MedAsset does not depend on another system's rules.
+
+### Consequences
+
+- The endpoint can be published with migration 002 (DEPLOYMENT.md,
+  "Migration 002 update of the published Assignment 3"), only with the
+  developer's authorization.
+- A retry with the same `Idempotency-Key` after a timeout gets the
+  original answer (200, `Idempotent-Replayed: true`) and never a
+  duplicate, as tested in `ExternalFaultReportConcurrencyTest` and
+  `ExternalFaultReportHttpTest`.

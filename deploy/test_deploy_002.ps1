@@ -110,6 +110,14 @@ INSERT INTO work_orders (fault_report_id, state, assigned_technician_id, assigne
 "@ | Out-Null
     Check 'Fictional production in the published structure (migration_001)' ("$(Invoke-Psql $Port $Role $Db $StructureSql)" -eq 'migration_001')
 
+    # --- 0. Data sent on stdin arrives unchanged with a UTF-8 console ----------
+    $savedInputEncoding = [Console]::InputEncoding
+    try {
+        [Console]::InputEncoding = New-Object Text.UTF8Encoding($true)   # code page 65001, with BOM
+        $sent = Invoke-Fake 'f=$(mktemp); cat > "$f"; echo "received_sha256=$(sha256sum "$f" | cut -d" " -f1)" >&2; rm -f "$f"' -InputFile $package
+    } finally { [Console]::InputEncoding = $savedInputEncoding }
+    Check '0. Release package sent with a UTF-8 console arrives unchanged (SHA-256)' ($sent.exit -eq 0 -and $sent.info['received_sha256'] -eq (Get-Sha256 $package)) (Show $sent)
+
     # --- 1. Hide --------------------------------------------------------------
     $hide = Invoke-Fake (Get-HideScript)
     Check '1. Hide: published index.php moved away' ($hide.exit -eq 0 -and -not (Test-Path "$H\public_html\medasset\index.php")) (Show $hide)

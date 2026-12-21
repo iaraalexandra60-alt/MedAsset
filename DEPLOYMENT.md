@@ -784,8 +784,9 @@ After the tests pass and PharmaFlow confirms:
 ## Migration 002 update of the published Assignment 3 (prepared, not executed)
 
 Prepared on 2026-12-18 (D028). **Nothing here has been run on gnomo.**
-Each step needs the developer's authorization. The external fault
-report endpoint stays NOT routed in this version.
+Each step needs the developer's authorization. Since 2026-12-19 this
+version also routes `POST /api/v1/fault-reports` (contract agreed with
+PharmaFlow on 2026-12-21, D030).
 
 The published version stays in `~/medasset_app_a3`; the new version goes
 to `~/medasset_app_d028`, so the code rollback is pointing
@@ -1346,3 +1347,34 @@ still runs `~/medasset_app_a3` with migration 001. The migration 002
 update procedure applies unchanged; the release now has 50 private
 files, and `publish_002.ps1` also checks that the route answers (GET
 with the key: 405). Tested locally only (fictional data).
+
+
+### 2026-12-21 - Contract of POST /api/v1/fault-reports confirmed (reported by the developer)
+
+PharmaFlow (Maria) confirmed the contract of API.md section 7 without
+changes and published its "Report fault" button (D030). Production
+still runs `~/medasset_app_a3` with migration 001; the publication with
+migration 002 is prepared and needs the developer's authorization.
+
+### 2026-12-21 - Final checks before the publication (agent, local, fictional data)
+
+- Full suite: PHP 8.5.12 and 8.3.36, both `OK (632 tests, 3384
+  assertions)` (README.md).
+- Release package of `5015e97`: 51 private files + SHA256SUMS and 3
+  public files; it holds only `src`, `views`, `database` and `public`, so
+  later commits that change only documentation or `deploy/` publish the
+  same code.
+- **Fault found and fixed:** in a console with code page 65001 (UTF-8),
+  Windows PowerShell 5.1 wrote a BOM (3 bytes) in front of the data sent
+  on stdin by `Invoke-GnomoScript` (release package, keys). The migrate
+  step refused the damaged package before changing the database
+  (`test_deploy_002.ps1` FAILED (6), `test_deploy_scripts.ps1` FAILED
+  (5); evidence `*-before-fix-FAILED.txt`). Fix in
+  `deploy/medasset_deploy_common.ps1`: the process is started with UTF-8
+  without BOM, and nothing is sent if a BOM would still be added. New
+  check 0 in `test_deploy_002.ps1` sends the package with a UTF-8
+  console and compares the SHA-256. After the fix: 16 and 34 checks
+  PASSED. The publication of 2026-12-17 was not affected (its checks
+  passed).
+- Nothing was run on gnomo; production still runs `~/medasset_app_a3`
+  with migration 001.

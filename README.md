@@ -608,6 +608,15 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Final validation before the publication with migration 002 (2026-12-21,
+Git Bash, code of commit `5015e97`): PHP 8.5.12 + PHPUnit 13.4.7 and
+PHP 8.3.36 + PHPUnit 12.5.44, both `OK (632 tests, 3384 assertions)`,
+exit code 0; `medasset_test` had no rows afterwards. Deployment script
+tests with fictional data: `deploy\test_deploy_002.ps1` 16 checks
+PASSED and `deploy\test_deploy_scripts.ps1` 34 checks PASSED, after the
+UTF-8 console fix of `Invoke-GnomoScript` (DEPLOYMENT.md, 2026-12-21).
+Evidence: `MedAsset_entrega\test-evidence\2026-12-21_final-publication-precheck\`.
+
 UI improvements of the integration (2026-12-19, commit `c36eb70` and
 the follow-up): regression tests only, as agreed: Unit and Integration
 `OK (472 tests, 1665 assertions)` on PHP 8.5.12; dashboard, work order,

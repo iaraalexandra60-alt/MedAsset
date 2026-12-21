@@ -9,8 +9,11 @@ working in production: `GET /api/v1/status`, `GET /api/v1/equipment`
 received, that its Availability warning and Equipment panel are
 published with real MedAsset data, and that the MedAsset dashboard
 receives real PharmaFlow data. `POST /api/v1/fault-reports` (section 7)
-is **implemented locally with a CANDIDATE contract** and not published.
-See SPEC.md section 11 and DECISIONS.md D021 to D029.
+has an **agreed contract**: PharmaFlow (Maria) confirmed it in full
+(PharmaFlow `INTEGRATION_SPEC.md` v1.1 of 2026-12-20; reported by the
+developer on 2026-12-21, D030). It is implemented and tested locally and
+**not published yet**. See SPEC.md section 11 and DECISIONS.md D021 to
+D030.
 
 ## 1. Agreed decisions
 
@@ -88,7 +91,7 @@ Implemented endpoints:
 |---|---|---|---|---|
 | MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
-| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Candidate (section 7, D028, D029); implemented and tested locally, not published |
+| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Agreed (section 7, D028 to D030); implemented and tested locally, not published |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 
@@ -319,15 +322,14 @@ code MedAsset does not know, not added to the table.
 4. For `POST /api/v1/fault-reports`: the points listed at the end of
    section 7.
 
-## 7. CANDIDATE contract: `POST /api/v1/fault-reports` (MedAsset, D028, D029)
+## 7. Agreed contract: `POST /api/v1/fault-reports` (MedAsset, D028 to D030)
 
-> **Candidate - not confirmed by PharmaFlow.** Implemented and tested
-> locally on `assignment-3`; **not published** (production still runs
-> the version without this route). It follows E2 of PharmaFlow's
-> `docs/INTEGRATION_SPEC.md` (read on 2026-12-19; that document calls
-> itself "agreed v1.0", but MedAsset has not confirmed E2 with
-> PharmaFlow). The HTTP side lives in `src/api/fault_reports.php`; the
-> rules in `src/external_fault_reports.php`.
+> **Agreed with PharmaFlow** (E2 of PharmaFlow's `docs/INTEGRATION_SPEC.md`
+> v1.1, 2026-12-20; confirmation reported by the developer on
+> 2026-12-21, D030). Implemented and tested locally on `assignment-3`;
+> **not published yet** (production still runs the version without this
+> route). The HTTP side lives in `src/api/fault_reports.php`; the rules
+> in `src/external_fault_reports.php`.
 
 **Request**
 
@@ -349,8 +351,8 @@ Content-Type: application/json
 |---|---|
 | `Idempotency-Key` header | Required; 8-100 characters (letters, digits, `.` `_` `:` `-`); a UUID fits. One per report |
 | `equipment_code` | Code of a MedAsset equipment item, as returned by `GET /api/v1/equipment` |
-| `description` | Required, meaningful text (the rule of MedAsset's web form). Body at most 16 KiB |
-| `reported_by.username` | PharmaFlow username, `^[a-z0-9._]{3,40}$` (candidate, from PharmaFlow's `users.username`) |
+| `description` | Required, meaningful text (the rule of MedAsset's web form). Body at most 16 KiB. PharmaFlow sends 10 to 1000 characters after trimming (its own rule, within MedAsset's) |
+| `reported_by.username` | PharmaFlow username, `^[a-z0-9._]{3,40}$`; unique and permanent in PharmaFlow (confirmed) |
 | `reported_by.role` | PharmaFlow role, lowercase letters, digits and `_`; recorded only, grants nothing |
 | `reported_by.department` | Department code of the reporting user; the equipment must belong to it |
 | `source` | Optional; when sent, must be `pharmaflow` (the client of the key) |
@@ -393,18 +395,24 @@ equipment changed since. `equipment` is an extra field (not in E2).
 **In MedAsset** the report and its "Open" work order are created in one
 transaction (equipment lock, pending rule); the equipment becomes
 unavailable until the work order is approved; the work order and the
-equipment history show "Submitted ... by nurse.icu03 (ICU) via
-PharmaFlow". The report is recorded as made by the technical account
+equipment history show "Submitted ... by nurse.icu03 (PharmaFlow user,
+ICU)" with a "Via PharmaFlow" label. The report is recorded as made by the technical account
 "PharmaFlow" (role `external_system`, cannot sign in).
 
-**To confirm with PharmaFlow** (none of these is agreed):
-1. The request fields (`reported_by.username`, `role`, `department`,
-   optional `source`) and the `Idempotency-Key` header.
-2. The answers: 201, and 200 with the original body on a repeat; the
-   extra `equipment` field.
-3. `409 equipment_unavailable` when the equipment already has a pending
-   work order (not in E2), and `409 idempotency_key_reused`.
-4. `422 validation_failed` with `fields`, including the department
-   check; `403 forbidden`, `413`, `415`.
-5. Which PharmaFlow roles may report (MedAsset accepts any role and
-   records it; the permission comes from the key).
+**Confirmed by PharmaFlow** (reported by the developer on 2026-12-21):
+1. All the fields, answers and error codes of this section, with no
+   functional change.
+2. `reported_by.username` is unique, permanent and matches
+   `^[a-z0-9._]{3,40}$`.
+3. Only nurses report faults in PharmaFlow, and every nurse belongs to
+   exactly one department (MedAsset still accepts any role and records
+   it; the permission comes from the key).
+4. The description has 10 to 1000 characters (PharmaFlow's check;
+   MedAsset keeps its own rule).
+5. One new UUID per report, reused for at most one more attempt after a
+   timeout, network error or 5xx (PharmaFlow never retries a 4xx).
+
+Wording difference with no effect: PharmaFlow's specification lists
+"wrong types" under 400; MedAsset answers a field of the wrong type with
+422 `validation_failed` (that field in `fields`). PharmaFlow always sends
+strings and treats both as a refusal that is not retried.

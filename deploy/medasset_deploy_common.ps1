@@ -174,7 +174,16 @@ function Invoke-GnomoScript($Settings, [string]$Script, [string]$InputFile, [str
     foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = $Environment[$k] }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $process = [Diagnostics.Process]::Start($psi)
+    # Windows PowerShell writes the console input encoding's preamble to the
+    # redirected stdin. With a UTF-8 console (code page 65001) that is a BOM
+    # (3 bytes) in front of the release package or the key, which corrupts
+    # them. Start the process with UTF-8 without BOM, then restore.
+    $savedInputEncoding = [Console]::InputEncoding
+    try { [Console]::InputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+    try {
+        if ([Console]::InputEncoding.GetPreamble().Length -gt 0) { throw 'The console input encoding adds a BOM to the data sent. Nothing was sent.' }
+        $process = [Diagnostics.Process]::Start($psi)
+    } finally { try { [Console]::InputEncoding = $savedInputEncoding } catch { } }
     $errTask = $process.StandardError.ReadToEndAsync()
     $outFile = $null
     if ($OutputFile) { $outFile = [IO.File]::Create($OutputFile); $outTask = $process.StandardOutput.BaseStream.CopyToAsync($outFile) }

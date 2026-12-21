@@ -1423,5 +1423,22 @@ in `test_deploy_002.ps1` (route 405 gives PASSED and keeps the value;
 Assignment 2 files) but moving back the `index.php` kept by the hide
 step. Tests: 18 and 34 checks PASSED (local, fictional data).
 
-Pending: the official read-only `publish_002.ps1 -Step verify`; the
-first real report from PharmaFlow.
+Pending: the first real report from PharmaFlow.
+
+### 2026-12-21 - Official verification of the publication (developer)
+
+`deploy/publish_002.ps1 -Step verify` at commit `4f21548` (read-only:
+GET requests and row counts; nothing published, migrated or created).
+Reported by the developer:
+
+```
+Integration failures in the private log: 0
+POST /api/v1/fault-reports routed (a GET answers 405): OK (405)
+MedAsset publication: PASSED
+PharmaFlow communication: PASSED
+Step 'verify' finished.
+```
+
+The publication with migration 002 is complete. Next: visual check of
+the published application by the developer and the first real fault
+report from PharmaFlow (Maria).

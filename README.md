@@ -609,7 +609,8 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 ### Current results
 
 Demonstration password rotation prepared (2026-12-21, local, fictional
-data, D031): `deploy\test_rotate_demo_passwords.ps1` 14 checks PASSED;
+data, D031; demo.manager1, demo.manager2, demo.technician2):
+`deploy\test_rotate_demo_passwords.ps1` 17 checks PASSED;
 `deploy\test_deploy_002.ps1` 18 and `deploy\test_deploy_scripts.ps1` 34
 checks PASSED. Evidence:
 `MedAsset_entrega\test-evidence\2026-12-21_demo-password-rotation\`.

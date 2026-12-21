@@ -1376,12 +1376,20 @@ file found (checked without printing them). The values were not reused
 for other accounts or configurations found locally. A later check found
 that the same output also showed 15 of the 16 characters of the
 password of `demo.technician2` (the document splits it into two text
-runs); including that account is a separate decision of the developer.
+runs). With one character missing, the developer considers that
+password compromised too and decided to include the account.
 
 ### Decision
 
-- Change only those two accounts, and only if the current password
-  still equals the exposed value (`deploy/rotate_demo_passwords.ps1`).
+- Change only `demo.manager1` and `demo.manager2` (role
+  `clinical_engineering_manager`) and `demo.technician2` (role
+  `maintenance_technician`), each only if it has that role and its
+  current password still equals the exposed value
+  (`deploy/rotate_demo_passwords.ps1`). The new passwords are distinct
+  from each other and from every exposed value.
+- After the change, each rotated account signs in over HTTPS separately
+  (sign-in 303, then the inventory page 200, open to every role); the
+  result is shown per account.
 - New passwords are generated on gnomo (16 random characters, the
   generator of the demonstration accounts) and written only to the
   private files `config/local.production-demo-accounts.txt` of every

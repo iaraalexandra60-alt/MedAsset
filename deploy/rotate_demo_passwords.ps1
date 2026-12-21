@@ -1,7 +1,9 @@
-# MedAsset - rotation of the demonstration passwords of demo.manager1 and
-# demo.manager2 in production, after their values were shown by mistake
-# in an agent session (2026-12-21). Only an account whose CURRENT password
-# still equals the exposed value is changed. No application code changes.
+# MedAsset - rotation of the demonstration passwords of demo.manager1,
+# demo.manager2 (clinical_engineering_manager) and demo.technician2
+# (maintenance_technician) in production, after their values were shown
+# (in full or in part) in an agent session on 2026-12-21 (D031). Only an
+# account with its expected role whose CURRENT password still equals the
+# exposed value is changed. No application code changes.
 #
 # Secrets never appear in the output, in command lines, in logs or in Git:
 #  - the exposed values are read in memory from the delivery document and
@@ -21,7 +23,8 @@
 #                   ONE transaction (exactly one row per account, only if
 #                   the hash is still the exposed one); 3) moves the new
 #                   files into place; 4) checks every file against the
-#                   database and signs in over HTTPS with each account.
+#                   database and signs in over HTTPS with each rotated
+#                   account (sign-in 303, then the inventory page 200).
 #   -Step recover   Typed confirmation. After an interrupted apply: a
 #                   pending *.rotation-new file is moved into place if its
 #                   passwords match the database (the database was
@@ -37,7 +40,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'medasset_deploy_common.ps1')
-$RotatedAccounts = 'demo.manager1', 'demo.manager2'
+$RotatedAccounts = 'demo.manager1', 'demo.manager2', 'demo.technician2'
 
 # Exposed values from the table "Username | Full name | Role | Password" of
 # the delivery document, read in memory. Returns the stdin text
@@ -89,8 +92,12 @@ require 'database/setup/demo_data.php';
 use function MedAsset\Data\connect_database;
 use function MedAsset\Data\load_database_config;
 
-const ACCOUNTS = ['demo.manager1', 'demo.manager2'];
-const ROLE = 'clinical_engineering_manager';
+// Each affected account with the role it must have.
+const ACCOUNTS = [
+    'demo.manager1' => 'clinical_engineering_manager',
+    'demo.manager2' => 'clinical_engineering_manager',
+    'demo.technician2' => 'maintenance_technician',
+];
 const FILE = 'config/local.production-demo-accounts.txt';
 const STAGE = '.rotation-new';
 
@@ -100,7 +107,7 @@ $say = function (string $k, string $v): void { fwrite(STDERR, str_replace('.', '
 $exposed = [];
 foreach (file($argv[1], FILE_IGNORE_NEW_LINES) ?: [] as $line) {
     $p = explode("\t", $line, 2);
-    if (count($p) === 2 && in_array($p[0], ACCOUNTS, true) && $p[1] !== '') { $exposed[$p[0]] = $p[1]; }
+    if (count($p) === 2 && array_key_exists($p[0], ACCOUNTS) && $p[1] !== '') { $exposed[$p[0]] = $p[1]; }
 }
 $folders = [];
 foreach (['medasset_app', 'medasset_app_a3', 'medasset_app_d028'] as $f) {
@@ -121,13 +128,13 @@ function write_private(string $path, array $lines): void {
 $pdo = connect_database(load_database_config('config/local.production.php'));
 $hashOf = function (string $u) use ($pdo): ?string {
     $s = $pdo->prepare('SELECT password_hash FROM users WHERE username = :u AND role = :r');
-    $s->execute(['u' => $u, 'r' => ROLE]);
+    $s->execute(['u' => $u, 'r' => ACCOUNTS[$u]]);
     $h = $s->fetchColumn();
     return is_string($h) ? $h : null;
 };
 $othersMd5 = function () use ($pdo): string {
-    $s = $pdo->prepare("SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY id), '')) FROM users u WHERE NOT (username = ANY (string_to_array(:a, ',')) AND role = :r)");
-    $s->execute(['a' => implode(',', ACCOUNTS), 'r' => ROLE]);
+    $s = $pdo->prepare("SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY id), '')) FROM users u WHERE NOT (username = ANY (string_to_array(:a, ',')))");
+    $s->execute(['a' => implode(',', array_keys(ACCOUNTS))]);
     return (string) $s->fetchColumn();
 };
 $pending = array_filter($folders, fn ($p) => is_file($p . STAGE));
@@ -135,9 +142,9 @@ $say('folders_with_private_file', implode(',', array_keys($folders)) ?: 'none');
 
 try {
     if ($mode === 'check') {
-        foreach (ACCOUNTS as $u) {
+        foreach (array_keys(ACCOUNTS) as $u) {
             $h = $hashOf($u);
-            $say("$u.account", $h === null ? 'not found' : 'found');
+            $say("$u.account", $h === null ? 'not found with role ' . ACCOUNTS[$u] : 'found with role ' . ACCOUNTS[$u]);
             $say("$u.current_password_is_exposed_value", $h === null || !isset($exposed[$u]) ? 'unknown' : (password_verify($exposed[$u], $h) ? 'yes' : 'no'));
             foreach ($folders as $f => $path) {
                 $pw = password_in(lines_of($path), $u);
@@ -154,7 +161,7 @@ try {
         foreach ($pending as $f => $path) {
             $staged = lines_of($path . STAGE); $current = lines_of($path);
             $changed = 0; $consistent = true;
-            foreach (ACCOUNTS as $u) {
+            foreach (array_keys(ACCOUNTS) as $u) {
                 $new = password_in($staged, $u);
                 if ($new === null || $new === password_in($current, $u)) { continue; }
                 $changed++;
@@ -177,14 +184,15 @@ try {
     if ($pending !== []) { throw new RuntimeException('a previous rotation is pending: run -Step recover first'); }
     if ($folders === []) { throw new RuntimeException('no private credentials file found'); }
     $old = []; $new = [];
-    foreach (ACCOUNTS as $u) {
+    foreach (array_keys(ACCOUNTS) as $u) {
         $h = $hashOf($u);
         if ($h !== null && isset($exposed[$u]) && password_verify($exposed[$u], $h)) { $old[$u] = $h; }
-        else { $say("$u.rotation", $h === null ? 'skipped (account not found)' : 'skipped (current password is not the exposed value)'); }
+        else { $say("$u.rotation", $h === null ? 'skipped (no account with role ' . ACCOUNTS[$u] . ')' : 'skipped (current password is not the exposed value)'); }
     }
     if ($old === []) { $say('rotated', 'none'); $say('result', 'nothing to change'); exit(0); }
+    // Distinct new passwords, none equal to an exposed value.
     foreach (array_keys($old) as $u) {
-        do { $pw = generate_demo_password(); } while ($pw === ($exposed[$u] ?? ''));
+        do { $pw = generate_demo_password(); } while (in_array($pw, $exposed, true) || in_array($pw, $new, true));
         $new[$u] = $pw;
     }
     $othersBefore = $othersMd5();
@@ -205,7 +213,7 @@ try {
     $pdo->beginTransaction();
     $update = $pdo->prepare('UPDATE users SET password_hash = :new WHERE username = :u AND role = :r AND password_hash = :old');
     foreach ($new as $u => $pw) {
-        $update->execute(['new' => password_hash($pw, PASSWORD_DEFAULT), 'u' => $u, 'r' => ROLE, 'old' => $old[$u]]);
+        $update->execute(['new' => password_hash($pw, PASSWORD_DEFAULT), 'u' => $u, 'r' => ACCOUNTS[$u], 'old' => $old[$u]]);
         if ($update->rowCount() !== 1) { throw new RuntimeException("the row of $u was not updated exactly once"); }
         if (!password_verify($pw, (string) $hashOf($u))) { throw new RuntimeException("the new hash of $u does not verify"); }
     }
@@ -254,13 +262,28 @@ if [ -s "$T/rotated" ]; then
     c -c "$J" -b "$J" "$U/index.php?page=login" >/dev/null
     TOKEN="$(sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p' "$T/body" | head -1)"
     s="$(c -c "$J" -b "$J" --data-urlencode "csrf_token=$TOKEN" --data-urlencode "username=$acct" --data-urlencode "password@$T/pw" "$U/index.php?page=login")"
-    d="$(c -c "$J" -b "$J" "$U/index.php?page=dashboard")"
-    echo "${acct//./_}_https_sign_in=$s dashboard=$d" >&2
+    # Every role is sent to the inventory after signing in (all roles may see it).
+    d="$(c -c "$J" -b "$J" "$U/index.php?page=inventory")"
+    echo "${acct//./_}_https_sign_in=$s inventory=$d" >&2
     rm -f "$T/pw"
   done < "$T/rotated"
 fi
 '@
     return $script.Replace('@@MODE@@', $Mode)
+}
+
+# Verdict of the HTTPS sign-in of each rotated account: sign-in 303 and
+# the inventory page 200 (open to every role), account by account.
+function Test-RotationSignIn($Info) {
+    $lines = [System.Collections.Generic.List[string]]::new(); $ok = $true
+    $rotated = @("$($Info['rotated'])" -split ',' | Where-Object { $_ -and $_ -ne 'none' })
+    foreach ($u in $rotated) {
+        $value = "$($Info[$u.Replace('.', '_') + '_https_sign_in'])"
+        $pass = $value -eq '303 inventory=200'
+        $lines.Add(('HTTPS sign-in of {0} with the new password: {1} ({2})' -f $u, $(if ($pass) { 'OK' } else { 'FAILED' }), $(if ($value) { $value } else { 'not run' })))
+        $ok = $ok -and $pass
+    }
+    return @{ lines = $lines; ok = $ok; count = $rotated.Count }
 }
 
 # The tests dot-source this file with $MEDASSET_ROTATION_LIBRARY_ONLY set.
@@ -277,7 +300,7 @@ $settings = Get-SavedSettings
 $inputText = ''
 if ($Step -in 'check', 'apply') { $inputText = Get-ExposedPasswordsInput $ExposedDocument }
 if ($Step -eq 'apply') {
-    'Changes the password of demo.manager1 and/or demo.manager2 in production, only where it still equals the exposed value.'
+    'Changes the password of demo.manager1, demo.manager2 and/or demo.technician2 in production, only where it still equals the exposed value.'
     'New passwords are generated on gnomo and written only to the private files. Nothing secret is shown.'
     Confirm-Phrase 'ROTATE DEMO PASSWORDS'
 } elseif ($Step -eq 'recover') {
@@ -288,6 +311,16 @@ $result = Invoke-GnomoScript $settings (Get-RotationScript $Step) -InputText $in
 $inputText = $null
 Write-RemoteResult $result
 ''
+if ($Step -eq 'apply' -and $result.exit -eq 0) {
+    $signIn = Test-RotationSignIn $result.info
+    $signIn.lines
+    if (-not $signIn.ok) {
+        ''
+        'The passwords were changed and the private files agree with the database, but an HTTPS sign-in did not pass.'
+        'Send the lines above. Do not run apply again; check the sign-in page in a browser.'
+        exit 1
+    }
+}
 if ($result.exit -ne 0) {
     "Step '$Step' FAILED (exit $($result.exit)). Send the lines above (they contain no secret)."
     if ($result.info['pending_rotation_files'] -and $result.info['pending_rotation_files'] -ne '0') {
@@ -299,5 +332,5 @@ if ($result.exit -ne 0) {
 if ($Step -eq 'apply' -and $result.info['rotated'] -and $result.info['rotated'] -ne 'none') {
     'Next: deploy\publish_002.ps1 -Step verify (read-only), then a new backup with deploy\production_backup.ps1.'
     'To read a new password for the delivery document, in YOUR own SSH session only:'
-    "  ssh $($settings.feup_user)@$Gnomo 'grep demo.manager ~/medasset_app_d028/config/local.production-demo-accounts.txt'"
+    "  ssh $($settings.feup_user)@$Gnomo 'grep -e demo.manager -e demo.technician2 ~/medasset_app_d028/config/local.production-demo-accounts.txt'"
 }

@@ -97,7 +97,7 @@ the PharmaFlow developer.
 
 - Automated: 632 PHPUnit tests and 3384 assertions on PHP 8.5.12 and
   PHP 8.3.36; 69 checks of the deployment scripts with fictional data
-  (README.md, "Current results").
+  (DEVELOPMENT.md, "Current results").
 - Manual: MANUAL_REVIEW.md (Assignment 2 checks; Assignment 3 checks with
   simulated data and in production, P1 to P6).
 - Publication: DEPLOYMENT.md, execution record (backups, restore

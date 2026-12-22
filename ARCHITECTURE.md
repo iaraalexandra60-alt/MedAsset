@@ -61,7 +61,8 @@ environment before selecting version-specific features.
 | ARCHITECTURE.md | Technical organization and boundaries. |
 | CLAUDE.md | Project instructions for the coding agent. |
 | DECISIONS.md | Important decisions and their reasons. |
-| README.md | Verified setup, execution, testing and deployment instructions. |
+| README.md | Entry point: overview, quick guide for the assessment, installation and test summary. |
+| DEVELOPMENT.md | Verified local setup, commands and automated test results. |
 
 Routes must use an explicit allowlist.
 User input must never directly determine a PHP file to include.
@@ -303,7 +304,7 @@ and outside version control. Commit configuration examples
 containing placeholders only.
 
 Demonstration account passwords are not committed, either in plain
-text or as hashes of real passwords. README.md documents how to
+text or as hashes of real passwords. DEVELOPMENT.md documents how to
 configure the demonstration accounts locally. Any example uses
 fictional placeholder values.
 
@@ -340,7 +341,7 @@ Use:
 Unit and integration tests use PHPUnit, run from the official PHAR
 distribution. The exact PHPUnit version is pinned, must be
 compatible with the local PHP version, and is recorded in
-README.md during installation. PHPUnit is a development tool only
+DEVELOPMENT.md during installation. PHPUnit is a development tool only
 and is not deployed.
 
 The concurrency test for the equipment locking procedure uses
@@ -365,7 +366,7 @@ Tests must cover the scenarios defined in SPEC.md.
 Database tests must use a separate test database with fictional data.
 They must not modify demonstration or deployed application records.
 
-Document the selected test tools and verified commands in README.md.
+Document the selected test tools and verified commands in DEVELOPMENT.md.
 Record actual test results and remaining failures.
 
 ## 8. Development and deployment
@@ -441,9 +442,9 @@ checked yet.
 | Item | Status | Evidence or next check |
 |---|---|---|
 | `mbstring` extension | Done | Enabled in the loaded `php.ini` on 2026-11-18. |
-| PHPUnit PHAR | Done | PHPUnit 13.4.7 in `tools/phpunit.phar`, signature verified. See README.md. |
+| PHPUnit PHAR | Done | PHPUnit 13.4.7 in `tools/phpunit.phar`, signature verified. See DEVELOPMENT.md. |
 | Git repository and `.gitignore` | Done | Repository initialized on `main`. Ignore rules verified with `git check-ignore`. |
-| README.md | Done (initial version) | Lists verified setup steps and pending work. |
+| README.md, DEVELOPMENT.md | Done | README.md is the entry point; DEVELOPMENT.md has the verified setup and the test results. |
 | Assignment 1 mockups | Done | Compared by the developer on 2026-11-21 against the Assignment 1 PDF (pages 7–10, kept outside the repository); differences accepted and the current interface kept (MANUAL_REVIEW.md, D016). |
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |

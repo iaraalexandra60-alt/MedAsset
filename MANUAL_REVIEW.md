@@ -24,7 +24,7 @@ PharmaFlow developer).
   Assignment 1 mockups (see "Accepted differences from the mockups") and
   keeps the current interface (decision D016).
 - This checklist covers the manual interface review only. It does not
-  cover the FEUP hosting checks, which are tracked in README.md.
+  cover the FEUP hosting checks, which are tracked in DEPLOYMENT.md.
 - R5 found a problem on 2026-11-19, corrected and retested manually on
   2026-11-21 (see Corrections).
 Application: `http://127.0.0.1:8000/` (development, `medasset_dev`).
@@ -112,7 +112,7 @@ repository.
 
 Added on 2026-12-16 (D026), updated for the agreed contract on
 2026-12-17 (D027). **Manual checks with simulated data:** the developer
-used the simulated PharmaFlow and its scenarios described in README.md
+used the simulated PharmaFlow and its scenarios described in DEVELOPMENT.md
 ("PharmaFlow client and dashboard demand section locally"), with the
 development data and a demonstration manager. The numbers are not real
 PharmaFlow data, and no real PharmaFlow request was made.
@@ -181,7 +181,7 @@ visual).** Evidence: `MedAsset_entrega\test-evidence\2026-12-19_ui-ux-integratio
 | U6 | Small screens | CSS and markup inspection only: every demand table cell has a `data-label` (25 of 25), the table becomes stacked cards and the totals one column below 40rem. **Not checked in a browser on a phone-sized screen** by the agent; the developer checked the dashboard on a phone in production (P5) |
 
 Automated tests: `DashboardDemandHttpTest`, `DashboardHttpTest`,
-`DemandSummaryTest`, `ExternalFaultReportHttpTest` (README.md, results
+`DemandSummaryTest`, `ExternalFaultReportHttpTest` (DEVELOPMENT.md, results
 of 2026-12-19).
 
 ### Access refusals (type the address directly)
@@ -214,6 +214,34 @@ Reviewed and accepted by the developer on 2026-11-21 (decision D016).
 | Maintenance actions separated by role and state | Intervention start, completion and approval are kept, each shown only to who may perform it. |
 | Navigation limited to each role's permissions; no new fault report while maintenance is pending | Resolves ambiguities in the mockups according to SPEC.md sections 5.7 and 8.3. |
 | Different fictional data | Requires no change. |
+
+## Earlier records
+
+### Main workflow in the browser, 2026-11-19 (developer; record moved from README.md)
+
+On 2026-11-19 the developer ran the main workflow in a browser on
+`medasset_dev`, signing out between accounts:
+
+| Step | Account | Observed by the developer |
+|---|---|---|
+| 1 | `demo.nurse` | Created fault report #2 and work order #2 for EQ-0001. |
+| 2 | `demo.manager1` | Assigned the work order to Carlos Pinto. |
+| 3 | `demo.technician1` | Started and completed the intervention with corrective actions. |
+| 4 | — | The work order showed "Completed" with "Awaiting approval". |
+| 5 | `demo.manager2` (Marta Lopes) | Approved return to service. |
+| 6 | — | EQ-0001 showed Available again; the history kept the report, assignment, start, corrective actions, completion and approval. |
+
+The stored data matches this record (read-only check by the agent):
+work order #2 assigned to Carlos Pinto by Rui Matos, started,
+completed with corrective actions and approved by Marta Lopes.
+
+The developer also checked the dashboard visually in the browser on
+2026-11-19: Available 5, Unavailable 1, Open 1, Ongoing 0, MTTA
+"0 h 03 min", mean downtime "0 h 06 min", record completeness "100%",
+recent reports in the order #2, #1. These match the agent's read-only
+check above. The first dashboard numbers reported by the agent (Available
+4, Unavailable 2, Open 2) were read before the developer had completed
+this workflow.
 
 ## Corrections
 

@@ -539,7 +539,7 @@ The MVP uses preconfigured demonstration accounts for the three
 supported roles. Account registration and password recovery are
 outside the MVP scope.
 
-README.md documents how to configure the demonstration accounts
+DEVELOPMENT.md documents how to configure the demonstration accounts
 locally. Real passwords are kept out of version control. Any
 example uses fictional placeholder values.
 
@@ -653,7 +653,7 @@ repository). The accepted differences are recorded in MANUAL_REVIEW.md
 ## 10. Verification plan
 
 The tests below were defined as the planned checks. They are
-implemented and their results are recorded in README.md ("Current
+implemented and their results are recorded in DEVELOPMENT.md ("Current
 results" and "Requirement coverage"); the manual checks of section 10.2
 are recorded in MANUAL_REVIEW.md.
 

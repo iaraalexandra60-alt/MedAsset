@@ -340,7 +340,7 @@ results reproducible.
 
 ### Consequences
 
-README.md must record the PHPUnit version and verified test
+README.md (since 2026-12-22: DEVELOPMENT.md) must record the PHPUnit version and verified test
 commands after installation.
 The required PHP extensions must be checked before running tests.
 PHPUnit is not deployed to FEUP.
@@ -357,7 +357,7 @@ rules forbid exposing credentials in source control.
 
 ### Decision
 
-README.md documents how to configure the demonstration accounts
+README.md (since 2026-12-22: DEVELOPMENT.md) documents how to configure the demonstration accounts
 locally. Real passwords and database credentials stay out of Git.
 Any example uses fictional placeholder values.
 

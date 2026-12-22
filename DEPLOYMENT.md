@@ -739,7 +739,7 @@ Then:
 | `tail -n 20 ~/medasset_app_a3/logs/php-errors.log` | No `MedAsset integration failure` and no technical failure (or a reason that explains a problem) |
 | Session cookie, private URLs (as in Step 9) | Unchanged |
 
-Record the results in "Execution record" and README.md, as **real**
+Record the results in "Execution record", as **real**
 integration tests (the simulated ones stay recorded separately).
 
 ### Phase 7 - Rollback
@@ -833,7 +833,7 @@ evidence `MedAsset_entrega\test-evidence\2026-12-18_deployment-scripts-002\`).
 ## API server checks (D023, historical plan, executed on 2026-12-15)
 
 > **Historical plan.** Parts A and B were run by the developer on
-> 2026-12-15 (results in README.md, "API server checks", and D024); part C
+> 2026-12-15 (results recorded under parts A and B, and in D024); part C
 > was carried out with the publication of 2026-12-17 (`.htaccess` and API
 > files installed, production keys configured).
 
@@ -1075,8 +1075,98 @@ locally with fictional data (`deploy\test_rotate_demo_passwords.ps1`).
 
 ## Recording
 
-Record in README.md the commit deployed, the diagnostic output, the
+Record in "Execution record" the commit deployed, the diagnostic output, the
 results of steps 7, 9 and 10, and any difference from this guide.
+
+## Hosting checks and publication preparation (records, 2026-11-19 to 2026-11-21)
+
+Records of the checks made before the first publication, moved from
+README.md on 2026-12-22. At that time nothing had been published on the
+FEUP server; the publication itself is in "Execution record" below.
+The agent's checks of the diagnostic pages were local only (PHP built-in
+server, without HTTPS or Apache); the checks on gnomo were run by the
+developer.
+
+### Network checks by the agent (2026-11-19, read-only)
+
+| Check | Result |
+|---|---|
+| `gnomo.fe.up.pt` without VPN | Did not resolve (public FEUP names did). |
+| `gnomo.fe.up.pt` with the FEUP VPN (GlobalProtect) | Resolves to an internal address; ports 22, 80 and 443 reachable. |
+| `GET /` (HTTP and HTTPS) | 200, `Server: Apache`; no PHP version in the headers. |
+| SSH host key | The ED25519 key stored by the developer's FileZilla (`hostkeys.xml`) has fingerprint `SHA256:/OZ1yHqYHuZyKRLZ1WS9UpTN5Q8qS3zOOM/QUzvX3Aw`, the same as the key presented by the server in the developer's screenshot. FileZilla's key comes from an earlier connection, not from an official FEUP publication. |
+
+### Checks by the developer over SSH (2026-11-19)
+
+| Item | Result reported by the developer |
+|---|---|
+| Command-line PHP | 8.3.6 |
+| `pdo_pgsql`, `mbstring`, `session` | Available |
+| `psql` client | 16.15 |
+| `public_html` | `/home/<user>/public_html` exists |
+
+### Further read-only checks by the developer over SSH (2026-11-21)
+
+Server, folders and PHP (block A):
+
+| Item | Result | Assessment |
+|---|---|---|
+| System | Ubuntu 24.04.5 LTS | — |
+| Home folder | mode 700, owned by the developer | Other users cannot enter it, so a private folder inside it is protected from them |
+| `public_html` | mode 755 | — |
+| PHP CLI | 8.3.6; `display_errors` Off; `log_errors` On; `error_log` not set; `open_basedir` not set; `date.timezone` UTC | Command-line configuration only |
+| Apache PHP (configuration files) | mod_php 8.3 (`/etc/php/8.3/apache2/php.ini`): `display_errors = On`, `log_errors = On`, `error_log = syslog` | `index.php` turns `display_errors` off at runtime; syslog is private but not readable by the developer, hence the private log file option |
+| Apache modules | `mpm_itk`, `userdir` | With mpm-itk, userdir requests normally run as the folder owner. Not confirmed at runtime |
+| Apache logs | `/var/log/apache2` mode 750, `root:adm` | Private; not readable by the developer |
+
+PostgreSQL (block B; the password was typed only in the terminal):
+
+| Item | Result | Assessment |
+|---|---|---|
+| Server version | PostgreSQL 17.12 | The schema needs 10 or later |
+| Encoding | UTF8 | — |
+| CREATE in `public` | Allowed | The schema can be applied |
+| Existing tables | 0 (only schema `public`) | No conflict |
+
+The database and user names are not recorded in versioned files.
+
+### Own production schema (agent, 2026-11-21, decision D019)
+
+| Need | Change |
+|---|---|
+| Never use tables of other accounts | `db.schema` (required in production, never `public`); each connection sets `search_path` to that schema only, without `public` (`src/data/database.php`) |
+| Explicit checks | `to_regclass()` with the qualified name and `information_schema` filtered by schema; `schema.sql` applied with `SET LOCAL search_path` (`database/setup/schema_setup.php`) |
+| Owned schema with restricted access | `CREATE SCHEMA ... AUTHORIZATION CURRENT_USER` and `REVOKE ALL ON SCHEMA ... FROM PUBLIC`; stops without changes if another role owns it |
+| Production script and diagnostic | `--check` reports the schema state (exists, owner, PUBLIC privileges) and the tables in it; the diagnostic page counts only tables of the configured schema |
+
+| Check (2026-11-21) | Observed result |
+|---|---|
+| PHP 8.5.12 + PHPUnit 13.4.7, full suite | `OK (316 tests, 1445 assertions)` (first run of Unit and Integration: 1 failure in the new test's own expectation, `SHOW search_path` prints the name without quotes; expectation corrected) |
+| PHP 8.3.36 + PHPUnit 12.5.44, full suite | `OK (316 tests, 1445 assertions)` |
+| Negative control: `SET search_path` removed | 2 failures in `ProductionSchemaTest` (search_path and the fallback to `public`); code restored, 8 tests OK |
+| `--check` simulation in a temporary copy (test account, database `postgres`, schema `medasset`) | Reports "Schema exists: no", "MedAsset tables present in the schema: none", "No changes made"; copy removed |
+| Diagnostic page, local simulation with an uncreated schema | "MedAsset schema exists: no", "0 of 4"; no sensitive values; no probe file left |
+| `setup_dev_database.php` re-run | Schema already present; accounts, passwords, equipment and fault report kept |
+| After the runs | `medasset_test`: only the schema `public`, all row counts 0; `medasset_dev` unchanged (no `db.schema`, still `public`) |
+
+### Local preparation for publication (agent, 2026-11-21)
+
+Prepared and tested locally only; nothing was transferred to the server
+(decision D018):
+
+| Need | Change |
+|---|---|
+| Private folder outside `public_html` | `public/index.php` reads `app_root.php` next to it, if present, to find the private folder (example: `config/app_root.example.php`); otherwise it uses the project folder as before |
+| Production environment | `production` added to the allowlist; `config/local.production.php` must declare `'environment' => 'production'` and must not point to `medasset_dev` or `medasset_test`; selected by `config/local.environment.php` when `MEDASSET_ENV` is not set (examples in `config/`) |
+| Cookie on a shared host | The session cookie path is the application folder, derived from `SCRIPT_NAME` (`/` locally, `/~user/medasset/` on the server) |
+| Private log | Optional `app.error_log` in the production configuration, used only if its folder exists and is writable |
+| Database preparation | `database/setup/setup_production_database.php`, with a read-only `--check` mode; the demonstration data logic is shared with the development script (`database/setup/demo_data.php`) |
+
+The local development and test environments are unchanged: re-running
+`php database/setup/setup_dev_database.php` after the refactoring kept
+every account, password and equipment item; without a production
+configuration, `setup_production_database.php --check` stops with
+"config/local.production.php was not found. No changes made."
 
 ## Execution record
 
@@ -1417,7 +1507,7 @@ migration 002 is prepared and needs the developer's authorization.
 ### 2026-12-21 - Final checks before the publication (agent, local, fictional data)
 
 - Full suite: PHP 8.5.12 and 8.3.36, both `OK (632 tests, 3384
-  assertions)` (README.md).
+  assertions)` (DEVELOPMENT.md).
 - Release package of `5015e97`: 51 private files + SHA256SUMS and 3
   public files; it holds only `src`, `views`, `database` and `public`, so
   later commits that change only documentation or `deploy/` publish the

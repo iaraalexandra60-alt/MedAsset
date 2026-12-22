@@ -737,8 +737,11 @@ Rules:
 - Existing databases are converted by a migration that keeps every
   record and identifier (DECISIONS.md D022).
 
-The test and development databases use this structure (2026-12-15).
-The production database has not been migrated yet.
+The test and development databases use this structure since
+2026-12-15. State at that date: the production database had not been
+migrated yet. Current state: production uses this structure since
+2026-12-17 (migration 001), with migration 002 applied on 2026-12-21
+(DEPLOYMENT.md).
 
 ### 11.4. Infusion pump demand (implemented, agreed contract)
 

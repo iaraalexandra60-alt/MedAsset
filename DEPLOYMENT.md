@@ -1490,3 +1490,25 @@ database row in production was changed.
 
 Recorded in MANUAL_REVIEW.md (P2 to P6). Nothing was changed by the
 agent in production.
+
+### 2026-12-22 - Production API keys compared with the Git history (developer, read-only)
+
+Script outside the repository
+(`MedAsset_entrega\diagnostics\compare_production_keys_with_history.ps1`,
+self-test with fictional keys PASSED). This computer sent to gnomo only
+the SHA-256 hashes of every run of 32 or more visible characters (and its
+pieces between separators) in all commits of all branches and tags and
+in the working tree; gnomo compared them with the hashes of its two keys.
+No key and no hash of a key was shown or sent. Reported by the
+developer:
+
+```
+exit=0
+hashes_received: 3432
+incoming_key_in_git_history: no
+outgoing_key_in_git_history: no
+```
+
+Neither production key appears in the Git history. The count is one
+more than in the self-test (3431) because commit `f5def87` was made in
+between.

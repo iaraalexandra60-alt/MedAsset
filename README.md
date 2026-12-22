@@ -392,7 +392,10 @@ demonstration equipment (EQ-0007 to EQ-0011) after the migration.
 Full suite afterwards (PHP 8.3.36 + PHPUnit 12.5.44, test database):
 `OK (410 tests, 2097 assertions)`, exit code 0.
 
-The production database has not been migrated.
+State on 2026-12-15: the production database had not been migrated yet.
+Current state: production was migrated to migration 001 on 2026-12-17
+and to migration 002 on 2026-12-21, each time after a verified backup and
+a restore rehearsal (DEPLOYMENT.md, "Execution record").
 
 ## Development database and demonstration accounts
 
@@ -669,8 +672,9 @@ Full suite at commit `e8cc69c` (2026-12-18, Git Bash, clean tree):
 PHP 8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both
 `OK (623 tests, 3157 assertions)`, exit code 0; `medasset_test` had no
 rows afterwards. Evidence: `MedAsset_entrega\test-evidence\2026-12-18_full-suite-e8cc69c\`.
-Production unchanged (`migration_001`); POST `/api/v1/fault-reports` not
-routed.
+At that date production was unchanged (`migration_001`) and
+POST `/api/v1/fault-reports` was not routed; both changed on 2026-12-21
+(migration 002 applied and the endpoint published).
 
 Assignment 3, migration 002 tooling (2026-12-18): development database
 migrated with `deploy/migrate_development.ps1` (backup proven
@@ -678,7 +682,8 @@ restorable, every row and the Must have data unchanged: PASSED);
 `deploy/test_deploy_002.ps1` 15 checks PASSED (migration_001 -> current
 and rollback to migration_001 with fictional data); Must have tests
 `OK (169 tests, 944 assertions)` on PHP 8.5.12 and 8.3.36. Nothing was
-run on gnomo; production is still `migration_001`.
+run on gnomo then; production stayed on `migration_001` until
+2026-12-21, when migration 002 was applied (DEPLOYMENT.md).
 
 Assignment 3, external fault reporting prepared locally (D028, not
 routed, not published; 2026-12-17, Git Bash). Migration 002 applied to
@@ -1179,6 +1184,9 @@ items.
 
 ## Credentials
 
-Real passwords and database credentials are never committed.
+Real passwords and database credentials are never committed. On
+2026-12-22 the two production API keys were compared with the whole Git
+history and the working tree, by SHA-256 hashes only, and were not found
+in it (DEPLOYMENT.md, "Execution record").
 They belong in the ignored private configuration files.
 Any example in this repository uses fictional values.

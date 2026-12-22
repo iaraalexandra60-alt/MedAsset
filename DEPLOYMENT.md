@@ -1,10 +1,16 @@
 # MedAsset - FEUP Deployment Guide
 
-**Status (Assignment 3):** published on 2026-12-17 with the scripts of
-"Assignment 3 publication" (database migrated, new version in
-`~/medasset_app_a3`, API and PharmaFlow client working); results in
-"Execution record". The Assignment 2 folder `~/medasset_app` and the
-backups are kept for rollback.
+**Status (Assignment 3, current):** published on 2026-12-17 with the
+scripts of "Assignment 3 publication" (migration 001, version in
+`~/medasset_app_a3`, API and PharmaFlow client working) and updated on
+2026-12-21 with migration 002 (version in `~/medasset_app_d028`, with
+`POST /api/v1/fault-reports`); official verification PASSED on
+2026-12-21. Results in "Execution record". The earlier folders
+(`~/medasset_app`, `~/medasset_app_a3`) and the backups are kept for
+rollback until the assessment is over (phase 8).
+
+The sections below keep the plans as they were prepared; each title
+says whether and when it was executed.
 
 **Status (Assignment 2):** deployed on 2026-11-21 (commit `ad7fa3f`), steps 1 to 10
 executed by the developer with explicit authorization; results in
@@ -307,10 +313,15 @@ the page opens. On 2026-11-19 `gnomo.fe.up.pt` did not resolve without
 the VPN, so the application may be reachable only from the FEUP network
 or VPN; this affects how the professors can open it.
 
-## Assignment 3 publication (prepared, not executed)
+## Assignment 3 publication (historical plan, executed on 2026-12-17)
 
-Prepared on 2026-12-17. **Nothing in this section has been executed.**
-Each phase needs the developer's authorization; stop at the first
+> **Historical plan.** Prepared on 2026-12-17 and executed by the
+> developer the same day (phases S to 6; see "Execution record"). Phase 8
+> (clean-up) waits for the end of the assessment. The published version
+> was later updated with migration 002 (next section). The text below is
+> the plan as it was prepared.
+
+Prepared on 2026-12-17. Each phase needs the developer's authorization; stop at the first
 result that differs from the expected one. Commands run in the
 developer's SSH session on gnomo (VPN connected) unless marked "local".
 
@@ -766,7 +777,7 @@ open, PostgreSQL 17 tools:
    above).
 4. `medasset_failed_a3` is removed later, only by a separate decision.
 
-### Phase 8 - Clean-up
+### Phase 8 - Clean-up (not done yet: after the assessment)
 
 After the tests pass and PharmaFlow confirms:
 - `rm -r ~/.medasset-keys` (the keys are in the configuration);
@@ -807,7 +818,12 @@ includes `~/medasset_app_a3`, and its local copy has no `config` folder.
 Tested locally with fictional data only (`deploy/test_deploy_002.ps1`,
 evidence `MedAsset_entrega\test-evidence\2026-12-18_deployment-scripts-002\`).
 
-## API server checks (D023, not executed)
+## API server checks (D023, historical plan, executed on 2026-12-15)
+
+> **Historical plan.** Parts A and B were run by the developer on
+> 2026-12-15 (results in README.md, "API server checks", and D024); part C
+> was carried out with the publication of 2026-12-17 (`.htaccess` and API
+> files installed, production keys configured).
 
 Goal: find out whether the agreed URL `/medasset/api/v1/...` can work on
 gnomo (URL rewriting in `.htaccess`), whether PATH_INFO works as the
@@ -1032,7 +1048,7 @@ The new passwords are written only to the private credentials files on
 gnomo and read by the developer only in their own SSH session. Tested
 locally with fictional data (`deploy\test_rotate_demo_passwords.ps1`).
 
-## Rollback
+## Rollback (Assignment 2 guide)
 
 - Hide the application: `rm ~/public_html/medasset/index.php` (or
   remove `~/public_html/medasset`).
@@ -1270,7 +1286,9 @@ characters), PharmaFlow key for MedAsset stored (48 characters), folder
 PharmaFlow privately. PharmaFlow has not confirmed the fingerprints yet
 (the developer decided to continue; `publish_a3.ps1 -Step verify` will
 show whether both keys work). Publication authorized by the developer,
-starting with steps 3 to 5 only.
+starting with steps 3 to 5 only. (Later: both keys worked in the
+verification of the same day, and the PharmaFlow developer confirmed the
+calls in both directions on 2026-12-19.)
 
 ### 2026-12-17 - Preparation of the migration (developer)
 
@@ -1315,9 +1333,10 @@ and Emergency Department 0 open orders; Intensive Care Unit 2 open
 orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by
 PharmaFlow"; no simulated-data notice.
 
-Still pending: PharmaFlow's confirmation of the key fingerprints and of
-its own calls to `GET /api/v1/equipment`; clean-up of phase 8 (keep the
-backups until the Assignment is graded).
+Still pending at that date: PharmaFlow's confirmation of the key
+fingerprints and of its own calls to `GET /api/v1/equipment` (confirmed
+on 2026-12-19, see below); clean-up of phase 8 (keep the backups until
+the Assignment is graded).
 
 ### 2026-12-17 - Note for the next publication (migration 002, D028)
 

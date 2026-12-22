@@ -85,7 +85,7 @@ Implemented endpoints:
 | `GET /api/v1/status` | `200 {"status": "ok", "api_version": "v1"}` | Technical endpoint of MedAsset to check the key, HTTPS and the URL. No database access. Not part of the agreed contracts |
 | `GET /api/v1/equipment` | See section 4 | Agreed contract (2026-12-17) |
 
-## 3. Planned endpoints
+## 3. Endpoints
 
 | Provider | Method and path | Purpose | Priority | Contract |
 |---|---|---|---|---|
@@ -311,16 +311,22 @@ code MedAsset does not know, not added to the table.
 | Logging | One line per failure in the private log: `MedAsset integration failure: service=pharmaflow operation=equipment-demand reason=<reason>`. No URL, key or response content. A missing configuration is not logged |
 | When it runs | Only when a manager opens the dashboard, after the permission check; one request per page load; no cache |
 
-## 6. Open points with PharmaFlow
+## 6. Open and resolved points with PharmaFlow
 
-1. Whether PharmaFlow will use the `RAD` department code. Until then,
-   MedAsset shows Radiology as "Not reported by PharmaFlow".
-2. How the production keys are exchanged and changed (not generated
-   yet).
-3. Done on 2026-12-17/19: real calls in both directions work
-   (PharmaFlow's confirmation of 2026-12-19).
-4. For `POST /api/v1/fault-reports`: the points listed at the end of
-   section 7.
+1. Open: whether PharmaFlow will use the `RAD` department code. Until
+   then, MedAsset shows Radiology as "Not reported by PharmaFlow".
+2. Resolved on 2026-12-17: the production keys (one per direction) were
+   generated and exchanged privately (`deploy/production_keys.ps1`) and
+   are kept only in the private configuration on gnomo. On 2026-12-22
+   neither key was found in the Git history (DEPLOYMENT.md).
+3. Resolved on 2026-12-17/19: real calls in both directions work
+   (confirmation of the PharmaFlow developer on 2026-12-19).
+4. Resolved on 2026-12-21: the contract of `POST /api/v1/fault-reports`
+   (section 7, D030); the first real report created work order #11 in
+   production.
+5. Open: confirmation by the PharmaFlow developer that EQ-0001 is shown
+   as available again in PharmaFlow after work order #11 was approved
+   (MANUAL_REVIEW.md, P6).
 
 ## 7. Agreed contract: `POST /api/v1/fault-reports` (MedAsset, D028 to D030)
 

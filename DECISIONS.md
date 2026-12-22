@@ -1262,8 +1262,9 @@ equipment, which the equipment lock alone does not serialise.
 
 **Date:** 2026-12-19
 **Status:** Accepted by the developer as a candidate. Implemented and
-tested locally on `assignment-3`, not published. Confirmed by PharmaFlow
-without changes on 2026-12-21 (D030).
+tested locally on `assignment-3` (not published at that date). Confirmed
+by PharmaFlow without changes on 2026-12-21 (D030) and published on
+gnomo the same day.
 
 ### Context
 

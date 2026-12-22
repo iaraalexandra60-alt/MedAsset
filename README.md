@@ -9,17 +9,16 @@ record their interventions.
 It is an academic MVP for the Information Systems Architecture course
 at FEUP, built with PHP and PostgreSQL.
 
-**Current stage:** the workflow operations (fault report submission,
-assignment, start, completion and return-to-service approval) and
-derived availability are implemented and tested. The first browser
-version provides sign-in, sign-out, the equipment inventory, equipment
-details with maintenance history, and fault reporting, plus the work
-order screens: the manager list with assignment and approval, and the
-technician task list with start and completion, and the manager
-dashboard. The manual interface review is complete (MANUAL_REVIEW.md:
-32 of 32 checks done by the developer), including the comparison with
-the Assignment 1 mockups, whose differences were accepted (D016).
-The FEUP hosting checks and publication are still pending.
+**Current stage (2026-12-21):** Assignment 3 is complete and published
+on gnomo (branch `assignment-3`, migration 002): the maintenance
+workflow of Assignment 2 and the PharmaFlow integration
+(`GET /api/v1/equipment`, `POST /api/v1/fault-reports`, and the dashboard
+section that uses PharmaFlow's `GET /api/v1/equipment-demand`). Automated
+verification: 632 PHPUnit tests and 3384 assertions on PHP 8.5 and 8.3,
+and 69 checks of the deployment scripts (see "Current results"). A real
+fault report from PharmaFlow and the full maintenance workflow were
+checked in production (MANUAL_REVIEW.md). Pending: PharmaFlow's
+confirmation that EQ-0001 is shown as available again on its side.
 
 ## Project documents
 
@@ -608,8 +607,17 @@ php tools/phpunit.phar --testsuite Http         # starts its own server with MED
 
 ### Current results
 
+Final validation for the Assignment 3 delivery (2026-12-21/22, Git Bash
+and PowerShell, code of commit `3e86e3d`, equal to the published code):
+PHP 8.5.12 + PHPUnit 13.4.7 and PHP 8.3.36 + PHPUnit 12.5.44, both
+`OK (632 tests, 3384 assertions)`, exit code 0; `medasset_test` had no
+rows afterwards. Deployment scripts with fictional data, 69 checks
+PASSED: `deploy\test_deploy_002.ps1` 18, `deploy\test_deploy_scripts.ps1`
+34, `deploy\test_rotate_demo_passwords.ps1` 17. Evidence:
+`MedAsset_entrega\test-evidence\2026-12-21_final-documentation\`.
+
 Demonstration password rotation prepared (2026-12-21, local, fictional
-data, D031; demo.manager1, demo.manager2, demo.technician2):
+data, D031):
 `deploy\test_rotate_demo_passwords.ps1` 17 checks PASSED;
 `deploy\test_deploy_002.ps1` 18 and `deploy\test_deploy_scripts.ps1` 34
 checks PASSED. Evidence:
@@ -1153,22 +1161,21 @@ PHP 8.3 (built-in web server), using only `medasset_test`.
   unverified (the developer has received the access details from the
   course staff; the connection has not been tested yet).
 
-## Pending work
-
-These items are not done yet. No instructions for them are given
-here until they are executed and verified.
+## Status of the delivery items
 
 | Item | Status |
 |---|---|
-| FEUP publication (Assignment 2) | Done on 2026-11-21; see [DEPLOYMENT.md](DEPLOYMENT.md), "Execution record". |
-| Migration of production (Assignment 3) | Not done. `medasset_dev` was migrated on 2026-12-15 after a backup. Production: dry run, backup and then `migrate_database.php`; then `add_demo_equipment.php`. |
-| PharmaFlow integration | Published on gnomo on 2026-12-17 (DEPLOYMENT.md): API infrastructure, `GET /api/v1/status`, `GET /api/v1/equipment` (agreed contract), the PharmaFlow client and the dashboard section (agreed contract), production keys, migration 001. Checked in production: endpoints with and without key, real call to PharmaFlow, dashboard (visual check by the developer). Pending: PharmaFlow's confirmation of the key fingerprints and of its calls to `GET /api/v1/equipment`; the external fault reporting `POST /api/v1/fault-reports` (proposal under discussion, not implemented). |
-| PharmaFlow client configuration in production | Not done: the real PharmaFlow base URL and the key given by PharmaFlow go in `config/local.production.php` (see `config/local.production.example.php`). |
-| Server checks for the integration | Done on 2026-12-15 by the developer (DEPLOYMENT.md, "API server checks"); see D024. |
-| Production API keys | Not generated or configured. |
+| FEUP publication (Assignment 2) | Done on 2026-11-21 (DEPLOYMENT.md, "Execution record"). |
+| Assignment 3 publication | Done: migration 001 and the integration on 2026-12-17; migration 002 and `POST /api/v1/fault-reports` on 2026-12-21; official verification PASSED (DEPLOYMENT.md). |
+| Production API keys and PharmaFlow client configuration | Done on 2026-12-17, in the private configuration on gnomo (never in Git). |
+| Server checks for the integration | Done on 2026-12-15 (DEPLOYMENT.md, "API server checks"); see D024. |
+| Real fault report from PharmaFlow | Done: work order #11 for EQ-0001; maintenance workflow completed in production (MANUAL_REVIEW.md, P2 to P5). |
+| EQ-0001 shown as available again in PharmaFlow | Pending: confirmation by the PharmaFlow developer (MANUAL_REVIEW.md, P6). |
+| Demonstration passwords | Kept by decision (D031); rotation procedure available (DEPLOYMENT.md). |
+| Clean-up of backups (DEPLOYMENT.md, phase 8) | After the assessment. |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the full list
-of open items.
+See [ARCHITECTURE.md](ARCHITECTURE.md), section 10, for the environment
+items.
 
 ## Credentials
 

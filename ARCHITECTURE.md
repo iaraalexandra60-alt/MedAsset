@@ -433,7 +433,7 @@ The local environment must provide:
 
 ## 10. Open items
 
-Status recorded on 2026-11-17. "Confirmed absent" means a query
+Status first recorded on 2026-11-17, updated on 2026-12-21. "Confirmed absent" means a query
 showed the resource missing. "Not verified" means it has not been
 checked yet.
 
@@ -447,11 +447,11 @@ checked yet.
 | `psql` on the terminal PATH | Confirmed absent in the PowerShell session checked | Installed under the PostgreSQL 18 `bin` folder. Optional convenience. |
 | Development and test databases and their roles | Done | `medasset_dev` / `medasset_app` and `medasset_test` / `medasset_test_app`, created by `database/setup/`. |
 | PDO connection from PHP to PostgreSQL | Done | `check_connection.php` passed for both databases, including the separation between environments. |
-| Database schema | Current structure (D022) in `medasset_test` and `medasset_dev`; Assignment 2 structure in production | Both local databases migrated on 2026-12-15 (`medasset_dev` after a verified backup, see README.md). Production keeps its data and must be migrated with `migrate_database.php` (dry run and backup first) before the new code runs there. |
+| Database schema | Current structure (migrations 001 and 002) in `medasset_test`, `medasset_dev` and production | Production migrated after a verified backup and a restore rehearsal each time: migration 001 on 2026-12-17, migration 002 on 2026-12-21 (DEPLOYMENT.md). |
 | URL `/medasset/api/v1` on gnomo | Done (server checks, 2026-12-15) | Apache PHP 8.3.6 (`apache2handler`) received PATH_INFO for `index.php/v1/check` and, with a `.htaccess` rewrite rule, for `api/v1/check` (`AllowOverride All`, `mod_rewrite` loaded). Custom request headers reach PHP. The agreed base URL is kept with `deploy/api.htaccess.example` (D024); not installed in the published application yet. |
 | Outgoing HTTPS requests from the Apache PHP on gnomo | Done (server checks, 2026-12-15) | Apache PHP: `openssl`, `curl`, `allow_url_fopen` and the `https` wrapper available. PHP streams and cURL reached `https://gnomo.fe.up.pt/` (200) and the planned PharmaFlow base URL (404 = connected, nothing published there yet), with certificate verification. The command-line PHP has no `curl`. The PharmaFlow client uses PHP streams (D024). |
 | Extensions required by PHPUnit | Done | `dom`, `filter`, `json`, `libxml`, `mbstring` and `xmlwriter` loaded. |
-| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Not verified | Confirm before version-specific features and before deployment. On 2026-11-19, from the development machine: without VPN, `gnomo.fe.up.pt` (the host in the developer's FileZilla site) did not resolve. With the FEUP VPN (GlobalProtect): it resolves to an internal address, ports 22, 80 and 443 accept connections, and the web server answers `Server: Apache` without revealing PHP. Confirmed by the developer over SSH: command-line PHP 8.3.6 with `pdo_pgsql`, `mbstring` and `session`; `psql` client 16.15; `/home/<user>/public_html` exists. Also confirmed by the developer (2026-11-21): Ubuntu 24.04.5; home folder mode 700; `public_html` mode 755; Apache with mod_php 8.3, mpm-itk and userdir; Apache `php.ini` with `display_errors = On`, `error_log = syslog`; Apache logs not readable by the developer; PostgreSQL server 17.12, UTF8, CREATE allowed in `public`. Correction (2026-11-21): "no tables" was wrong; the query used `information_schema`, which hides tables without privileges. The step 7 `--check` (with `to_regclass()`) found `public.users` owned by another account, and `public` contains many objects of other accounts; MedAsset therefore uses its own schema `medasset` (D019), and the account can create schemas. Locally, the full suite passes on PHP 8.3.36 with PHPUnit 12.5.44. Confirmed at runtime by the temporary diagnostic page (DEPLOYMENT.md step 4, 2026-11-21): Apache PHP 8.3.6 (`apache2handler`) with `pdo_pgsql`, `mbstring` and `session`; PHP runs as the developer's user; HTTPS; private folder, configuration and log usable; database connection OK from the web server. Deployed on 2026-11-21 (commit `ad7fa3f`, schema `medasset`); browser checks with the VPN passed. Limitation: `gnomo.fe.up.pt` has no public DNS record, so the application is reachable only with the FEUP VPN or on the FEUP network; no public address of this hosting was found (DEPLOYMENT.md, execution record). |
+| FEUP PHP version, PostgreSQL version, `pdo_pgsql` and hosting restrictions | Done (read-only server checks, 2026-12-17) | PHP 8.3.6 with `pdo_pgsql`; PostgreSQL server 17.12; the server tools are version 16, so backups use PostgreSQL 17 tools on the development computer through an SSH tunnel. The application is reachable only from the FEUP network or VPN (DEPLOYMENT.md, step 10 and Phase S). |
 
 ## 11. Integration with PharmaFlow
 
@@ -524,16 +524,18 @@ Tests of the client and the dashboard use a simulated PharmaFlow
 variables `MEDASSET_TEST_PHARMAFLOW_URL` and `MEDASSET_TEST_PHARMAFLOW_KEY`,
 which are read only when the environment is `test`.
 
-### 11.2. Planned
+### 11.2. Completed after the first publication
 
-- **`GET /api/v1/equipment`:** deploy it (contract agreed).
-- **`GET /api/v1/equipment-demand`:** test against the real PharmaFlow
-  API on the server, including HTTPS certificate verification, which
-  cannot be tested locally (the local PHP builds have no `openssl`).
-  If PharmaFlow confirms `RAD`, add it to `PHARMAFLOW_DEPARTMENT_CODES`.
-- **Configuration.** Production keys (incoming and outgoing) and the
-  real PharmaFlow base URL in the private production configuration,
-  only when authorised.
+- **`GET /api/v1/equipment`:** published on 2026-12-17 and used by
+  PharmaFlow with real data.
+- **`GET /api/v1/equipment-demand`:** real calls from gnomo with HTTPS
+  certificate verification (verification PASSED on 2026-12-17 and on
+  2026-12-21).
+- **Configuration:** production keys (incoming and outgoing) and the
+  real PharmaFlow base URL are in the private production configuration
+  (never in Git).
+- **Open:** PharmaFlow does not report `RAD`; if it does later, add it to
+  `PHARMAFLOW_DEPARTMENT_CODES`.
 
 ### 11.3. External fault reporting (D028 to D030, published on 2026-12-21)
 

@@ -702,19 +702,21 @@ describes the agreed decisions and the contracts still to be agreed.
 
 ### 11.2. Features
 
-Status: published on gnomo on 2026-12-17 (branch `assignment-3`). The
-data prerequisites (section 11.3), the API infrastructure with
-`GET /api/v1/status`, `GET /api/v1/equipment`, and the dashboard section
-"Infusion pump demand" (section 11.4) with the client for PharmaFlow's
-`GET /api/v1/equipment-demand` are published. Both contracts were agreed
-with PharmaFlow on 2026-12-17.
+Status: all four features are published on gnomo (branch
+`assignment-3`). The data prerequisites (section 11.3), the API
+infrastructure with `GET /api/v1/status`, `GET /api/v1/equipment`, and
+the dashboard section "Infusion pump demand" (section 11.4) with the
+client for PharmaFlow's `GET /api/v1/equipment-demand` were published on
+2026-12-17; `POST /api/v1/fault-reports` (section 11.5) on 2026-12-21,
+with migration 002. All contracts are agreed with PharmaFlow (D027,
+D030).
 
 | Priority | Feature | Status |
 |---|---|---|
 | Must have | PharmaFlow asks MedAsset for the infusion pumps of a department and warns the nurse when none is available. MedAsset provides `GET /api/v1/equipment`. | Done: published 2026-12-17; PharmaFlow's Availability warning uses it with real data (confirmed by PharmaFlow on 2026-12-19) |
 | Must have | MedAsset asks PharmaFlow (`GET /api/v1/equipment-demand`) and shows managers, per department, the number of open medication orders that need an infusion pump. | Done: published 2026-12-17; real call to PharmaFlow with the agreed key (HTTP 200) and production dashboard checked visually by the developer |
 | Should have | PharmaFlow shows the equipment of a department, using `GET /api/v1/equipment`. | Done (PharmaFlow side): Equipment panel published with real MedAsset data, confirmed by PharmaFlow on 2026-12-19 |
-| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Implemented locally with the contract agreed with PharmaFlow (section 11.5, API.md section 7, D028 to D030); published on gnomo on 2026-12-21; first real report by PharmaFlow pending |
+| Should have | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset (`POST /api/v1/fault-reports`). | Done: published 2026-12-21 (section 11.5, API.md section 7, D028 to D030); a real report from PharmaFlow created work order #11 for EQ-0001 and the maintenance workflow was completed in production (MANUAL_REVIEW.md, P2 to P4). Pending: PharmaFlow's confirmation that EQ-0001 is shown as available again on its side (P6) |
 
 Rules:
 - An infusion pump is available when it has no pending work order
@@ -817,9 +819,10 @@ same pending rule).
   request returns the original result, even if the equipment or the work
   order changed since; the same key with another request is refused;
   simultaneous requests with the same key create at most one report.
-- Implemented locally (D029) with the request agreed with PharmaFlow
+- Implemented (D029) with the request agreed with PharmaFlow
   (API.md section 7, D030): `equipment_code`, `description`,
   `reported_by` (`username`, `role`, `department`). The work order and
   the equipment history show "<username> (PharmaFlow user,
   <department>)" with a "Via PharmaFlow" label. Published on gnomo on
-  2026-12-21 with migration 002.
+  2026-12-21 with migration 002; the first real report created work
+  order #11 for EQ-0001.

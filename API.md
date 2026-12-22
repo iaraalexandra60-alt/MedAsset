@@ -1,20 +1,19 @@
 # MedAsset - API for the PharmaFlow Integration
 
-**Status (published on gnomo on 2026-12-17, branch `assignment-3`):**
+**Status (2026-12-21, branch `assignment-3`, published on gnomo):**
 the decisions in section 1 are agreed with PharmaFlow. Published and
 working in production: `GET /api/v1/status`, `GET /api/v1/equipment`
-(section 4) and MedAsset's client for PharmaFlow's
-`GET /api/v1/equipment-demand` (section 5). On 2026-12-19 PharmaFlow
-(Maria) confirmed that `GET /api/v1/equipment` works with the key it
-received, that its Availability warning and Equipment panel are
-published with real MedAsset data, and that the MedAsset dashboard
-receives real PharmaFlow data. `POST /api/v1/fault-reports` (section 7)
-has an **agreed contract**: PharmaFlow (Maria) confirmed it in full
-(PharmaFlow `INTEGRATION_SPEC.md` v1.1 of 2026-12-20; reported by the
-developer on 2026-12-21, D030). It was **published on gnomo on
-2026-12-21** with migration 002 (DEPLOYMENT.md); no fault report has been
-sent through it yet (PharmaFlow makes the first real one). See SPEC.md
-section 11 and DECISIONS.md D021 to D030.
+(section 4), MedAsset's client for PharmaFlow's
+`GET /api/v1/equipment-demand` (section 5), both since 2026-12-17, and
+`POST /api/v1/fault-reports` (section 7, agreed contract, D030), since
+2026-12-21 with migration 002. On 2026-12-19 the PharmaFlow developer
+confirmed that `GET /api/v1/equipment` works with the key it received,
+that its Availability warning and Equipment panel are published with
+real MedAsset data, and that the MedAsset dashboard receives real
+PharmaFlow data. The first real fault report from PharmaFlow created
+work order #11 for EQ-0001 in production (reported by the MedAsset
+developer on 2026-12-21). See SPEC.md section 11 and DECISIONS.md D021
+to D030.
 
 ## 1. Agreed decisions
 
@@ -62,7 +61,7 @@ private configuration of MedAsset.
 | HTTPS | Required in production; local environments use HTTP on `127.0.0.1` |
 | Responses | `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` |
 | Order of checks | HTTPS (production), configured key, valid key (which identifies the client), path, method, client permission, handler. Authentication comes before routing |
-| Client permissions (D028) | `pharmaflow`: `read_equipment` (`GET /api/v1/equipment`), `report_faults` (planned `POST /api/v1/fault-reports`). `GET /api/v1/status` needs no permission |
+| Client permissions (D028) | `pharmaflow`: `read_equipment` (`GET /api/v1/equipment`), `report_faults` (`POST /api/v1/fault-reports`). `GET /api/v1/status` needs no permission |
 
 Implemented error codes (agreed format):
 
@@ -92,7 +91,7 @@ Implemented endpoints:
 |---|---|---|---|---|
 | MedAsset | `GET /api/v1/equipment` | Equipment of a department, with availability; used for infusion pumps | Must have | Agreed (section 4); published 2026-12-17 |
 | PharmaFlow | `GET /api/v1/equipment-demand` | Open medication orders that need an infusion pump, per department | Must have | Agreed (section 5); MedAsset client published 2026-12-17, real call checked |
-| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Agreed (section 7, D028 to D030); published on gnomo on 2026-12-21; first real report by PharmaFlow pending |
+| MedAsset | `POST /api/v1/fault-reports` | Report a fault from PharmaFlow | Should have | Agreed (section 7, D028 to D030); published on gnomo on 2026-12-21; real report from PharmaFlow received in production (work order #11) |
 
 ## 4. Agreed contract: `GET /api/v1/equipment` (MedAsset)
 

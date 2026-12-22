@@ -1,18 +1,21 @@
-# MedAsset - Elements for the Delivery PDF
+# MedAsset - Elements for the Assignment 3 delivery
 
-Prepared on 2026-11-21 from the deployed commit `ad7fa3f`.
-Replace `<user>` with the developer's FEUP username in the PDF only.
+Prepared on 2026-12-21 for the published version (branch
+`assignment-3`, migration 002). Replace `<user>` with the MedAsset
+developer's FEUP username in the report only. The Assignment 2 version
+of this file is in the Git history (commit `ad7fa3f`).
 
-## 1. Application URL
+## 1. Application and API
 
-`https://gnomo.fe.up.pt/~<user>/medasset/`
+- Application: `https://gnomo.fe.up.pt/~<user>/medasset/`
+- API base URL: `https://gnomo.fe.up.pt/~<user>/medasset/api/v1`
+  (API.md)
 
-Access requires the FEUP VPN or the FEUP network: `gnomo.fe.up.pt` has
-no public DNS record (DEPLOYMENT.md, step 10). State this in the PDF,
-together with how the professors should open it.
+Access requires the FEUP network or the FEUP VPN: `gnomo.fe.up.pt` has
+no public DNS record (DEPLOYMENT.md, step 10).
 
-Demonstration accounts (passwords are given separately, never in this
-repository; they are in the private file on the server):
+Demonstration accounts (fictional people). Their passwords are not in
+this repository; they are given in the delivery report.
 
 | Username | Name | Role |
 |---|---|---|
@@ -22,91 +25,69 @@ repository; they are in the private file on the server):
 | `demo.technician1` | Carlos Pinto | Maintenance Technician |
 | `demo.technician2` | Sofia Reis | Maintenance Technician |
 
-## 2. Database structure
+## 2. What Assignment 3 adds
 
-PostgreSQL 17, schema `medasset` (D019), defined in `database/schema.sql`
-(D012). Equipment availability is not stored: an item is Unavailable
-while one of its work orders has `approved_at IS NULL`.
+| Element | Decisions |
+|---|---|
+| Departments and equipment types (migration 001); five infusion pumps EQ-0007 to EQ-0011 | D022 |
+| REST API for PharmaFlow with one API key per client and permissions per client: `GET /api/v1/status`, `GET /api/v1/equipment`, `POST /api/v1/fault-reports` | D021, D023 to D025, D028 to D030 |
+| MedAsset as a client of PharmaFlow's `GET /api/v1/equipment-demand`: dashboard section "Infusion pump demand" | D026, D027 |
+| External fault reports (migration 002): technical account per API client (cannot sign in), idempotency key, same equipment locking and pending rule as the web form | D028 to D030 |
+| Publication with a verified backup and a restore rehearsal before each migration | DEPLOYMENT.md |
 
-**users**
+## 3. Database structure
 
-| Column | Type | Constraints |
+PostgreSQL 17, schema `medasset` (D019), defined in
+`database/schema.sql` (migrations in `database/migrations/`).
+Availability is not stored: an item is Unavailable while one of its work
+orders is not approved (SPEC.md section 5.7).
+
+| Table | Content |
+|---|---|
+| `schema_migrations` | Applied migrations (`001_departments_and_equipment_types`, `002_external_fault_reports`) |
+| `departments` | Department codes shared with PharmaFlow (`ICU`, `CARD`, `ED`, `RAD`, `ONC`) |
+| `users` | Accounts with one role; only bcrypt hashes; role `external_system` for the technical account of an API client |
+| `equipment` | Inventory with department and equipment type |
+| `fault_reports` | Reports, from the web form or from PharmaFlow |
+| `work_orders` | One work order per report; states and approval |
+| `external_fault_reports` | For a report from PharmaFlow: client, idempotency key, request hash, PharmaFlow user (username, role, department) |
+
+## 4. Integration features and how to see them
+
+| Feature | Priority | Where |
 |---|---|---|
-| id | bigint identity | Primary key |
-| username | varchar(50) | Not null, unique, not blank |
-| full_name | varchar(100) | Not null, not blank |
-| role | varchar(40) | Not null; `healthcare_professional`, `clinical_engineering_manager` or `maintenance_technician` |
-| password_hash | varchar(255) | Not null (bcrypt hash, never the password) |
+| PharmaFlow warns the nurse when no infusion pump is available (uses `GET /api/v1/equipment`) | Must have | PharmaFlow, new medication order |
+| MedAsset shows, per department, the open medication orders that need an infusion pump | Must have | MedAsset, `demo.manager1`, Dashboard, "Infusion pump demand" |
+| PharmaFlow shows the equipment of a department (uses `GET /api/v1/equipment`) | Should have | PharmaFlow, Ward equipment |
+| A fault reported in PharmaFlow creates a fault report and a work order in MedAsset | Should have | MedAsset, `demo.manager1`, Work Orders (for example, work order #11, "Via PharmaFlow") |
 
-**equipment**
+## 5. Verification
 
-| Column | Type | Constraints |
-|---|---|---|
-| id | bigint identity | Primary key |
-| code | varchar(30) | Not null, unique, not blank |
-| name | varchar(100) | Not null, not blank |
-| department | varchar(100) | Not null, not blank |
-| location | varchar(100) | Not null, not blank |
+- Automated: 632 PHPUnit tests and 3384 assertions on PHP 8.5.12 and
+  PHP 8.3.36; 69 checks of the deployment scripts with fictional data
+  (README.md, "Current results").
+- Manual: MANUAL_REVIEW.md (Assignment 2 checks; Assignment 3 checks with
+  simulated data and in production, P1 to P6).
+- Publication: DEPLOYMENT.md, execution record (backups, restore
+  rehearsals, migrations, official verification PASSED on 2026-12-21).
 
-**fault_reports**
+## 6. Screens to capture for Assignment 3
 
-| Column | Type | Constraints |
-|---|---|---|
-| id | bigint identity | Primary key |
-| equipment_id | bigint | Not null, foreign key to equipment |
-| reported_by_user_id | bigint | Not null, foreign key to users |
-| description | text | Not null, not blank |
-| submitted_at | timestamptz | Not null, default `now()` (UTC) |
-
-Index: `(equipment_id, submitted_at)`.
-
-**work_orders**
-
-| Column | Type | Constraints |
-|---|---|---|
-| id | bigint identity | Primary key |
-| fault_report_id | bigint | Not null, unique (one work order per report), foreign key to fault_reports |
-| state | varchar(20) | Not null, default `open`; `open`, `assigned`, `in_progress`, `completed` |
-| assigned_technician_id | bigint | Foreign key to users |
-| assigned_by_manager_id | bigint | Foreign key to users |
-| assigned_at | timestamptz | |
-| started_at | timestamptz | |
-| corrective_actions | text | Not blank when present |
-| completed_at | timestamptz | |
-| approved_by_manager_id | bigint | Foreign key to users |
-| approved_at | timestamptz | |
-
-Table checks: assignment fields recorded together; required and
-forbidden fields per state; approval only on completed orders, with
-manager and time together; timestamps in chronological order.
-Index: `(assigned_technician_id)`.
-
-Relationships: equipment 1 - N fault_reports; users 1 - N fault_reports
-(reporter); fault_reports 1 - 0..1 work_orders; users 1 - N work_orders
-(technician, assigning manager, approving manager).
-
-## 3. Screens to capture
-
-Capture with the VPN on the deployed URL, at desktop width (and one
-phone-width example). Suggested order follows the main workflow.
+Capture with the VPN on the published URL. The Assignment 2 screens are
+listed in the Git history of this file.
 
 | # | Screen | Account | How to reach it |
 |---|---|---|---|
-| 1 | Sign-in page | - | Open the URL |
-| 2 | Sign-in error | - | Wrong password |
-| 3 | Equipment inventory (with Available and Unavailable items) | `demo.nurse` | After sign-in |
-| 4 | Equipment details with history | any | An item with approved work orders (EQ-0001) |
-| 5 | Fault report form | `demo.nurse` | "Report fault" on an available item |
-| 6 | Fault report validation message | `demo.nurse` | Submit only spaces |
-| 7 | Fault report confirmation | `demo.nurse` | Submit a description |
-| 8 | Equipment with pending maintenance (no "Report fault") | `demo.nurse` | Details of the reported item |
-| 9 | Work orders list | `demo.manager1` | "Work Orders" |
-| 10 | Work order with the assignment form | `demo.manager1` | Open an "Open" work order |
-| 11 | Assignment confirmation | `demo.manager1` | "Assign technician" |
-| 12 | My Work Orders | `demo.technician1` | "My Work Orders" |
-| 13 | Work order in progress with the completion form | `demo.technician1` | "Start intervention" |
-| 14 | Completed, awaiting approval | `demo.technician1` | Complete with corrective actions |
-| 15 | Return-to-service approval | `demo.manager2` | "Approve return to service" |
-| 16 | Dashboard | `demo.manager1` | "Dashboard" |
-| 17 | Access denied | `demo.technician1` | `index.php?page=dashboard` |
-| 18 | Phone-width example | any | Inventory in a narrow window |
+| 1 | Dashboard with "Infusion pump demand" (real PharmaFlow data) | `demo.manager1` | "Dashboard" |
+| 2 | Work order created by a PharmaFlow report ("Via PharmaFlow") | `demo.manager1` | "Work Orders", work order #11 |
+| 3 | Equipment history with the PharmaFlow report | any | Details of EQ-0001 |
+| 4 | Dashboard on a phone | `demo.manager1` | Narrow window or phone |
+
+## 7. Known limitations
+
+- The application is reachable only from the FEUP network or VPN.
+- The demonstration passwords are kept as they are (DECISIONS.md D031).
+- PharmaFlow does not report Radiology (`RAD`): the dashboard shows
+  "Not reported by PharmaFlow".
+- Pending: the PharmaFlow developer's confirmation that EQ-0001 is shown
+  as available again in PharmaFlow (MANUAL_REVIEW.md, P6).

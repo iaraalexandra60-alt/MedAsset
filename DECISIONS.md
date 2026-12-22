@@ -1324,7 +1324,7 @@ contract. Published on gnomo on 2026-12-21 with migration 002.
 
 ### Context
 
-PharmaFlow (Maria) confirmed the whole contract of D029 (API.md
+The PharmaFlow developer confirmed the whole contract of D029 (API.md
 section 7) and published its "Report fault" button. She also confirmed:
 - the username is unique, permanent and matches `^[a-z0-9._]{3,40}$`;
 - only nurses report faults in PharmaFlow, and every nurse belongs to
@@ -1360,68 +1360,54 @@ means MedAsset does not depend on another system's rules.
   duplicate, as tested in `ExternalFaultReportConcurrencyTest` and
   `ExternalFaultReportHttpTest`.
 
-## D031 — Rotation of the exposed demonstration passwords
+## D031 — Exposed demonstration passwords: rotation prepared, current passwords kept
 
 **Date:** 2026-12-21
-**Status:** Accepted by the developer. Script prepared and tested locally
-with fictional data; not run in production yet.
+**Status:** Accepted. The rotation was prepared and tested locally with
+fictional data; it was not applied, by decision of the MedAsset
+developer.
 
 ### Context
 
-During a read-only audit, an agent command printed by mistake the
-passwords of `demo.manager1` and `demo.manager2` (taken from the delivery
-document `MedAsset_Delivery_v3.docx`). They appeared in the agent
-session only; they are not in Git, in the GitHub history or in any other
-file found (checked without printing them). The values were not reused
-for other accounts or configurations found locally. A later check found
-that the same output also showed 15 of the 16 characters of the
-password of `demo.technician2` (the document splits it into two text
-runs). With one character missing, the developer considers that
-password compromised too and decided to include the account.
+During a read-only audit, the output of an agent command showed
+passwords of some demonstration accounts. They were not written to Git,
+to the GitHub history or to the test evidence (checked without printing
+them). The demonstration credentials are also given to the professors in
+the academic report, whose access is not assumed to be restricted.
 
 ### Decision
 
-- Change only `demo.manager1` and `demo.manager2` (role
-  `clinical_engineering_manager`) and `demo.technician2` (role
-  `maintenance_technician`), each only if it has that role and its
-  current password still equals the exposed value
-  (`deploy/rotate_demo_passwords.ps1`). The new passwords are distinct
-  from each other and from every exposed value.
-- After the change, each rotated account signs in over HTTPS separately
-  (sign-in 303, then the inventory page 200, open to every role); the
-  result is shown per account.
-- New passwords are generated on gnomo (16 random characters, the
-  generator of the demonstration accounts) and written only to the
-  private files `config/local.production-demo-accounts.txt` of every
-  application folder (mode 600). They never appear in the output, in
-  command lines, in logs, in Git or in test evidence.
-- Recovery between the database and the files: the new files are
-  written first next to the current ones (`*.rotation-new`), then the
-  hashes change in one transaction, then the files are moved into place.
-  After an interruption, `-Step recover` installs the pending files if
-  the database already has those passwords, or discards them if not. A
-  new rotation is refused while files are pending.
-- Sessions: not invalidated per account. The application keeps only the
-  user id in the session and uses PHP's default session storage, shared
-  by the server and not listable, so a selective invalidation would need
-  an application change, which is avoided in the final phase. Open
-  sessions end when the browser closes (cookie lifetime 0) or when PHP
-  removes idle sessions (`session.gc_maxlifetime`, 1440 s by default; the
-  value on gnomo is shown by `-Step check`).
-- After the rotation: `publish_002.ps1 -Step verify` and a new backup.
-  `production_backup.ps1` now also backs up `~/medasset_app_d028` (the
-  published folder), still without any `config` folder in the local
-  copy, and sends the dump without the UTF-8 BOM problem.
+- Keep the current passwords of the demonstration accounts. No
+  credential, configuration or database row in production was changed.
+- Keep `deploy/rotate_demo_passwords.ps1` for later use. It changes only
+  the affected demonstration accounts, each only with its expected role
+  and only while its password still equals the exposed value; new
+  passwords are generated on the server and written only to the private
+  credentials files; files are staged and the database changes in one
+  transaction, with `-Step recover` after an interruption; the HTTPS
+  sign-in is checked per account; no password appears in the output, in
+  command lines or in logs. Tested locally with fictional data
+  (`deploy/test_rotate_demo_passwords.ps1`).
+- Sessions are not invalidated per account: that would need an
+  application change (the session keeps only the user id, in PHP's
+  shared session storage).
+- `production_backup.ps1` also backs up the published folder
+  `~/medasset_app_d028` (without any `config` folder in the local copy)
+  and sends the dump without the UTF-8 BOM problem.
+
+### Residual risk (accepted)
+
+Anyone who has the demonstration credentials can sign in to the
+published application with those roles and change work orders. The
+accounts hold only fictional demonstration data; the API keys, the
+PharmaFlow integration and the database credentials are separate and
+not affected; the application is reachable only from the FEUP network
+or VPN (DEPLOYMENT.md, step 10); the demonstration activity can be reset
+(D020) and backups exist.
 
 ### Consequences
 
-- No application code changes; the API keys, the PharmaFlow integration
-  and the other accounts are not touched (tested: other users' rows
-  unchanged).
-- The delivery document and any credentials already given to the
-  professors must be updated with the new passwords, read by the
-  developer in their own SSH session.
-- Backups taken before the rotation still hold the old values (hashes
-  in the dumps, plain text in the server code backups) until the
-  clean-up of phase 8. A database rollback to such a backup brings the
-  old passwords back and would need a new rotation.
+- Run the rotation (DEPLOYMENT.md, "Demonstration password rotation") or
+  remove the demonstration accounts after the assessment, or earlier if
+  unexpected activity appears in the work orders.
+- The backups keep the current passwords until the clean-up of phase 8.

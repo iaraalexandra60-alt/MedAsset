@@ -8,10 +8,13 @@ meets the expected result; "Partial" when only part of it was observed.
 All observations below were made and reported by the developer in a
 browser on `medasset_dev`; the agent did not perform manual checks.
 
-## Status (2026-11-21)
+## Status (Assignment 2: 2026-11-21; Assignment 3: 2026-12-21)
 
-32 checks: 32 Done (all reported by the developer). Added on
-2026-12-16 for Assignment 3: D2–D4, Pending.
+Assignment 2: 32 checks, 32 Done (all reported by the developer).
+Assignment 3: D3–D5, P1–P5, X1, U1 and U2 Done (developer, manual); D2
+and D6 checked by automated tests only (not checked manually); U3–U6
+automated checks by the agent; P6 pending (confirmation by the
+PharmaFlow developer).
 
 - Done: G1–G4, S1–S3, N1, E1–E4, R1–R5, W1–W7, D1, A1–A6, M1.
 - G1, G2, G4, N1, E3, E4, R2 and W4 were Partial earlier on 2026-11-21 and
@@ -118,21 +121,27 @@ D3 to D5 were checked in the browser on 2026-12-17, before the texts of
 the section were shortened (same day, title "Infusion pump demand"
 instead of "Medication-related equipment demand"; figures, warnings and
 states unchanged, covered by `DashboardDemandHttpTest`). The phone-sized
-screen was not reported.
+screen was not reported then; the dashboard on a phone was checked later
+in production (P5).
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
-| D2 | Manager, no `'pharmaflow'` section in `config/local.php` | Last section says "The connection to PharmaFlow is not configured."; pump counts shown; other sections unchanged | `DashboardHttpTest` | — | Pending |
+| D2 | Manager, no `'pharmaflow'` section in `config/local.php` | Last section says "The connection to PharmaFlow is not configured."; pump counts shown; other sections unchanged | `DashboardHttpTest` | Not checked manually | Automated only (`DashboardHttpTest`) |
 | D3 | Manager, simulated scenario `example` | ICU 2 open, 1 urgent; Oncology 1; Cardiology and Emergency Department 0; Radiology "Not reported by PharmaFlow"; no medication names; sources and the simulated-data notice | `DashboardDemandHttpTest` | 2026-12-17: ICU 2 open orders and 1 urgent, Oncology 1, CARD and ED zero, RAD "Not reported by PharmaFlow". | Done (developer, manual, simulated data) |
 | D4 | Manager, simulated scenario `warning` | Radiology 0 operational pumps, 2 open, 1 urgent, red "No operational pump" status and the yellow warning "Radiology: 2 open orders (1 urgent)" | `DashboardDemandHttpTest` | 2026-12-17: Radiology 0 operational pumps, 2 open orders, 1 urgent; yellow warning and red "No operational pump" shown. | Done (developer, manual, simulated data) |
 | D5 | Manager, simulated scenario `unavailable` (HTTP 503) | Error message with the reason; MedAsset pump counts kept; "Not available" for the PharmaFlow figures; the rest of the dashboard works | `DashboardDemandHttpTest` | 2026-12-17: error message shown, local counts kept, external data "Not available". | Done (developer, manual, simulated data) |
-| D6 | Manager, scenarios `slow` and `invalid`, stopped simulated server, wrong key | An information message with the reason; "Not available" in every row; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | — | Pending |
+| D6 | Manager, scenarios `slow` and `invalid`, stopped simulated server, wrong key | An information message with the reason; "Not available" in every row; the page waits at most about 3 seconds | `DashboardDemandHttpTest`, `PharmaFlowClientTest` | Not checked manually | Automated only (`DashboardDemandHttpTest`, `PharmaFlowClientTest`) |
 
-### Infusion pump demand in production (Assignment 3)
+### Integration in production (Assignment 3)
 
 | ID | Action | Expected result | Automated evidence | Observed | Status |
 |---|---|---|---|---|---|
 | P1 | Production (gnomo, VPN), manager, dashboard after the publication | Real PharmaFlow numbers, no simulated-data notice, "Not reported by PharmaFlow" for Radiology | `publish_a3.ps1 -Step publish` verification (dashboard section read as the demonstration manager) | 2026-12-17: Cardiology and Emergency Department 0 open orders; ICU 2 open orders, 1 urgent; Oncology 1 open order; Radiology "Not reported by PharmaFlow"; no simulated-data notice. | Done (developer, manual, real data) |
+| P2 | Production: a PharmaFlow user reports a fault on EQ-0001 with PharmaFlow's "Report fault" | A fault report and an "Open" work order in MedAsset; EQ-0001 Unavailable | `ExternalFaultReportHttpTest` (local) | 2026-12-21: work order #11 created for EQ-0001. | Done (developer, manual, real data) |
+| P3 | Production, work order #11: the manager assigns, the technician starts and completes with corrective actions, a manager approves return to service | Assigned, In progress, Completed (awaiting approval), then approved; EQ-0001 Available after the approval | `MaintenanceWorkflowHttpTest`, `ExternalFaultReportHttpTest` (local) | 2026-12-21: full workflow completed. | Done (developer, manual, real data) |
+| P4 | Production, manager dashboard during P2 and P3 | Operational infusion pumps 6 of 6, then 5 of 6 while EQ-0001 has the pending work order, 6 of 6 after the approval | `DashboardDemandHttpTest`, `DemandSummaryTest` (local) | 2026-12-21: 6/6, then 5/6, then 6/6. | Done (developer, manual, real data) |
+| P5 | Production, manager dashboard on a phone | Readable without horizontal scrolling; demand table as stacked cards | None (layout) | 2026-12-21: checked successfully. | Done (developer, manual, real data) |
+| P6 | PharmaFlow, after P3 | EQ-0001 shown as available again in PharmaFlow | None (PharmaFlow side) | — | Pending (confirmation by the PharmaFlow developer) |
 
 ### External fault reporting (Assignment 3, local)
 
@@ -169,7 +178,7 @@ visual).** Evidence: `MedAsset_entrega\test-evidence\2026-12-19_ui-ux-integratio
 | U3 | Work order #2: Submitted line | "by **nurse.icu03** (PharmaFlow user, ICU)" + "Via PharmaFlow", same markup as the EQ-0007 history; work order #1 (internal): "by Fictional Nurse" |
 | U4 | Scenarios `unavailable`, `slow`, `invalid` | "PharmaFlow: Not available"; the existing error messages (answered with an error / did not answer within 3 seconds / response could not be read); open and urgent totals "Not available", MedAsset pumps still counted; simulated-data notice kept |
 | U5 | Scenario `warning` | Existing warning "Radiology: 2 open orders (1 urgent)" and "No operational pump" kept; totals 5 and 1 |
-| U6 | Small screens | CSS and markup inspection only: every demand table cell has a `data-label` (25 of 25), the table becomes stacked cards and the totals one column below 40rem. **Not checked in a browser on a phone-sized screen** |
+| U6 | Small screens | CSS and markup inspection only: every demand table cell has a `data-label` (25 of 25), the table becomes stacked cards and the totals one column below 40rem. **Not checked in a browser on a phone-sized screen** by the agent; the developer checked the dashboard on a phone in production (P5) |
 
 Automated tests: `DashboardDemandHttpTest`, `DashboardHttpTest`,
 `DemandSummaryTest`, `ExternalFaultReportHttpTest` (README.md, results

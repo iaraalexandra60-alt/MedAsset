@@ -6,7 +6,8 @@
 # exposed value is changed. No application code changes.
 #
 # Secrets never appear in the output, in command lines, in logs or in Git:
-#  - the exposed values are read in memory from the delivery document and
+#  - the exposed values are read in memory from the document given with
+#    -ExposedDocument (a .docx with the demonstration accounts table) and
 #    sent on stdin (never on a command line);
 #  - the new passwords are generated ON GNOMO (16 random characters, the
 #    generator of the demonstration accounts) and written only to the
@@ -31,7 +32,7 @@
 #                   changed), or deleted if not (the database was not).
 #
 # Usage (PowerShell, VPN connected):
-#   powershell -ExecutionPolicy Bypass -File deploy\rotate_demo_passwords.ps1 -Step check
+#   powershell -ExecutionPolicy Bypass -File deploy\rotate_demo_passwords.ps1 -Step check -ExposedDocument <path>
 
 param(
     [ValidateSet('check', 'apply', 'recover')][string]$Step,
@@ -43,7 +44,7 @@ $ErrorActionPreference = 'Stop'
 $RotatedAccounts = 'demo.manager1', 'demo.manager2', 'demo.technician2'
 
 # Exposed values from the table "Username | Full name | Role | Password" of
-# the delivery document, read in memory. Returns the stdin text
+# the document, read in memory. Returns the stdin text
 # "username<TAB>value" per account; never printed.
 function Get-ExposedPasswordsInput([string]$Path) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -294,7 +295,7 @@ if (-not $Step) { throw 'Choose a step: -Step check | apply | recover' }
 $requestedStep = $Step; $requestedDocument = $ExposedDocument
 $MEDASSET_PUBLISH_LIBRARY_ONLY = $true; . (Join-Path $PSScriptRoot 'publish_a3.ps1')
 $Step = $requestedStep; $ExposedDocument = $requestedDocument
-if (-not $ExposedDocument) { $ExposedDocument = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'MedAsset_entrega\MedAsset_Delivery_v3.docx' }
+if ($Step -in 'check', 'apply' -and -not $ExposedDocument) { throw 'Give -ExposedDocument <path of the .docx with the demonstration accounts table>. Nothing was sent.' }
 $settings = Get-SavedSettings
 
 $inputText = ''
@@ -331,6 +332,6 @@ if ($result.exit -ne 0) {
 "Step '$Step' finished."
 if ($Step -eq 'apply' -and $result.info['rotated'] -and $result.info['rotated'] -ne 'none') {
     'Next: deploy\publish_002.ps1 -Step verify (read-only), then a new backup with deploy\production_backup.ps1.'
-    'To read a new password for the delivery document, in YOUR own SSH session only:'
+    'To read the new passwords, in YOUR own SSH session only:'
     "  ssh $($settings.feup_user)@$Gnomo 'grep -e demo.manager -e demo.technician2 ~/medasset_app_d028/config/local.production-demo-accounts.txt'"
 }

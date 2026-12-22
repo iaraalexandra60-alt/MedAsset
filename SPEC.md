@@ -652,8 +652,10 @@ repository). The accepted differences are recorded in MANUAL_REVIEW.md
 
 ## 10. Verification plan
 
-The tests below are planned checks. Their results must be recorded
-after implementation and execution.
+The tests below were defined as the planned checks. They are
+implemented and their results are recorded in README.md ("Current
+results" and "Requirement coverage"); the manual checks of section 10.2
+are recorded in MANUAL_REVIEW.md.
 
 ### 10.1. Automated tests
 

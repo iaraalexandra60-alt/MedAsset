@@ -24,13 +24,12 @@ confirmation that EQ-0001 is shown as available again on its side.
 
 1. **Branch.** Use `assignment-3`: it contains the final version of
    Assignment 3 (the branch named `main` holds an earlier state).
-2. **Published application.** `https://gnomo.fe.up.pt/~<user>/medasset/`,
-   where `<user>` is the FEUP username given in the delivery report.
+2. **Published application.** `https://gnomo.fe.up.pt/~up202400750/medasset/`.
    It opens only from the FEUP network or with the FEUP VPN. The
    demonstration accounts are listed in [DELIVERY.md](DELIVERY.md); their
    passwords are given in the delivery report, never in this repository.
-   What to look at for each feature: [DELIVERY.md](DELIVERY.md),
-   sections 4 and 6.
+   What to look at for each feature, and which features need PharmaFlow
+   to be online: [DELIVERY.md](DELIVERY.md), sections 4, 5 and 7.
 3. **Run it locally** (verified on Windows 11 with PHP 8.5 and 8.3 and
    PostgreSQL 18; other systems were not tested). Requirements: PHP 8.3
    or later with `pdo_pgsql` and `mbstring`, PostgreSQL, Git. Steps, in

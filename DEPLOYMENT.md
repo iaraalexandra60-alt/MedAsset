@@ -779,8 +779,20 @@ open, PostgreSQL 17 tools:
 
 ### Phase 8 - Clean-up (not done yet: after the assessment)
 
+**Only after the assessment is over.** Before that, the folders, keys
+and backups below are needed for verification and rollback.
+
 After the tests pass and PharmaFlow confirms:
-- `rm -r ~/.medasset-keys` (the keys are in the configuration);
+- `rm -r ~/.medasset-keys` (the keys are in the configuration). Impact:
+  the application keeps working (it reads the keys from its private
+  configuration), but `publish_a3.ps1 -Step publish` stops with "keys
+  missing in ~/.medasset-keys", and the read-only verification of
+  `publish_a3.ps1` and `publish_002.ps1` (`-Step publish` and
+  `-Step verify`) reads the keys from that folder, so its API and
+  PharmaFlow checks fail; `production_keys.ps1` would generate a new
+  MedAsset key, which would then have to be given to PharmaFlow again.
+  Remove the folder only when no further publication or verification is
+  planned;
 - keep `~/medasset_backups` (mode 700) and the local
   `%LOCALAPPDATA%\medasset-backups` until the Assignment is graded, then
   delete both; they contain the database dump;
@@ -992,6 +1004,11 @@ with `deploy/api.htaccess.example`; the PharmaFlow client uses PHP streams.
   yet).
 
 ## Demonstration activity reset (D020)
+
+> **Do not run before the assessment is over.** Since migration 002 the
+> reset also empties `external_fault_reports`, so it would delete the
+> evidence of the real integration with PharmaFlow, including work order
+> #11 (MANUAL_REVIEW.md, P2 to P4).
 
 Empties the fault reports and work orders of the schema `medasset`, so
 that every equipment item is Available and the dashboard has no history.

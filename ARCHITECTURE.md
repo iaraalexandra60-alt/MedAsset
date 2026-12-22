@@ -1,6 +1,7 @@
 # MedAsset - Architecture
 
-This document defines the planned architecture for the MVP.
+This document defines the architecture of the MVP, as implemented and
+published on gnomo (Assignment 3, branch `assignment-3`).
 Functional requirements and acceptance criteria are defined in SPEC.md.
 
 ## 1. Architectural approach

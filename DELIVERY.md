@@ -1,15 +1,14 @@
 # MedAsset - Elements for the Assignment 3 delivery
 
 Prepared on 2026-12-21 for the published version (branch
-`assignment-3`, migration 002). Replace `<user>` with the MedAsset
-developer's FEUP username in the report only. The Assignment 2 version
-of this file is in the Git history (commit `ad7fa3f`).
+`assignment-3`, migration 002). The Assignment 2 version of this file is
+in the Git history (commit `ad7fa3f`).
 
 ## 1. Application and API
 
-- Application: `https://gnomo.fe.up.pt/~<user>/medasset/`
-- API base URL: `https://gnomo.fe.up.pt/~<user>/medasset/api/v1`
-  (API.md)
+- Application: `https://gnomo.fe.up.pt/~up202400750/medasset/`
+- API base URL: `https://gnomo.fe.up.pt/~up202400750/medasset/api/v1` (API.md; every request needs an
+  API key, so it is meant for PharmaFlow, not for a browser)
 
 Access requires the FEUP network or the FEUP VPN: `gnomo.fe.up.pt` has
 no public DNS record (DEPLOYMENT.md, step 10).
@@ -61,7 +60,40 @@ orders is not approved (SPEC.md section 5.7).
 | PharmaFlow shows the equipment of a department (uses `GET /api/v1/equipment`) | Should have | PharmaFlow, Ward equipment |
 | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset | Should have | MedAsset, `demo.manager1`, Work Orders (for example, work order #11, "Via PharmaFlow") |
 
-## 5. Verification
+## 5. Dependency on PharmaFlow during the assessment
+
+**Features that work on their own** (MedAsset only): sign-in, inventory
+and equipment details, fault reports from the web form, the maintenance
+workflow (assignment, intervention, completion, return-to-service
+approval), the dashboard counts and indicators, the infusion pump counts
+of the "Infusion pump demand" section (they come from MedAsset), and the
+API that MedAsset provides (`GET /api/v1/equipment`,
+`POST /api/v1/fault-reports`), which answers whether or not PharmaFlow is
+online.
+
+**Features that depend on PharmaFlow:**
+
+| Feature | What depends on PharmaFlow |
+|---|---|
+| Open and urgent medication orders in the dashboard section "Infusion pump demand" | MedAsset calls PharmaFlow's `GET /api/v1/equipment-demand` when a manager opens the dashboard |
+| Availability warning for the nurse; equipment panel of the ward | Both are PharmaFlow screens; they call MedAsset's API |
+| Fault report from PharmaFlow ("Report fault") | Started in PharmaFlow; the work order is then handled in MedAsset like any other |
+
+**When PharmaFlow is unavailable** (no answer within 3 seconds, an error,
+an unreadable answer, or a rejected key), MedAsset keeps working: the
+dashboard shows "PharmaFlow: Not available" with the reason, "Not
+available" in place of the PharmaFlow figures, and keeps the MedAsset
+pump counts and the rest of the page (SPEC.md section 11.4; tested in
+`DashboardDemandHttpTest` and `PharmaFlowClientTest`). No fault report
+can come from PharmaFlow while it is down; reports from MedAsset's own
+form are not affected.
+
+**Access to PharmaFlow:** the instructions to open PharmaFlow (address
+and accounts) belong to PharmaFlow's delivery documentation for the
+integration and are not part of this repository. To be confirmed with
+the PharmaFlow developer.
+
+## 6. Verification
 
 - Automated: 632 PHPUnit tests and 3384 assertions on PHP 8.5.12 and
   PHP 8.3.36; 69 checks of the deployment scripts with fictional data
@@ -71,7 +103,7 @@ orders is not approved (SPEC.md section 5.7).
 - Publication: DEPLOYMENT.md, execution record (backups, restore
   rehearsals, migrations, official verification PASSED on 2026-12-21).
 
-## 6. Screens to capture for Assignment 3
+## 7. Screens to capture for Assignment 3
 
 Capture with the VPN on the published URL. The Assignment 2 screens are
 listed in the Git history of this file.
@@ -83,9 +115,14 @@ listed in the Git history of this file.
 | 3 | Equipment history with the PharmaFlow report | any | Details of EQ-0001 |
 | 4 | Dashboard on a phone | `demo.manager1` | Narrow window or phone |
 
-## 7. Known limitations
+## 8. Known limitations
 
 - The application is reachable only from the FEUP network or VPN.
+- The PharmaFlow figures and the features started in PharmaFlow need
+  PharmaFlow to be online (section 5).
+- The demonstration activity must not be reset before the assessment is
+  over: the reset deletes the real integration evidence, including work
+  order #11 (DEPLOYMENT.md, "Demonstration activity reset").
 - The demonstration passwords are kept as they are (DECISIONS.md D031).
 - PharmaFlow does not report Radiology (`RAD`): the dashboard shows
   "Not reported by PharmaFlow".

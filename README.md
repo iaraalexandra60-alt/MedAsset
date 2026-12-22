@@ -20,6 +20,54 @@ fault report from PharmaFlow and the full maintenance workflow were
 checked in production (MANUAL_REVIEW.md). Pending: PharmaFlow's
 confirmation that EQ-0001 is shown as available again on its side.
 
+## Quick guide for the assessment
+
+1. **Branch.** Use `assignment-3`: it contains the final version of
+   Assignment 3 (the branch named `main` holds an earlier state).
+2. **Published application.** `https://gnomo.fe.up.pt/~<user>/medasset/`,
+   where `<user>` is the FEUP username given in the delivery report.
+   It opens only from the FEUP network or with the FEUP VPN. The
+   demonstration accounts are listed in [DELIVERY.md](DELIVERY.md); their
+   passwords are given in the delivery report, never in this repository.
+   What to look at for each feature: [DELIVERY.md](DELIVERY.md),
+   sections 4 and 6.
+3. **Run it locally** (verified on Windows 11 with PHP 8.5 and 8.3 and
+   PostgreSQL 18; other systems were not tested). Requirements: PHP 8.3
+   or later with `pdo_pgsql` and `mbstring`, PostgreSQL, Git. Steps, in
+   order:
+   1. [Local databases](#local-databases): roles, databases and the
+      private configuration files (`setup_local_databases.ps1` is a
+      PowerShell script; on another system, run
+      `database/setup/create_local_databases.sql` with `psql` as a
+      superuser, with `MEDASSET_DEV_PASSWORD` and `MEDASSET_TEST_PASSWORD`
+      set, and create `config/local.php` and `config/local.test.php`
+      from the examples with the same passwords).
+   2. [Database schema](#database-schema): test schema
+      (`apply_test_schema.php`).
+   3. [Development database and demonstration accounts](#development-database-and-demonstration-accounts):
+      fictional data; the local passwords go to a private file.
+   4. [Running the application locally](#running-the-application-locally):
+      `php -S 127.0.0.1:8000 -t public`.
+   5. [Test tool: PHPUnit](#test-tool-phpunit) (PHPUnit 13.4.7 needs
+      PHP 8.4.1 or later; with PHP 8.3, PHPUnit 12.5) and
+      [Automated tests](#automated-tests): `php tools/phpunit.phar`.
+   6. Optional, Assignment 3 locally:
+      [REST API](#rest-api-locally-assignment-3-d023) and the
+      [simulated PharmaFlow](#pharmaflow-client-and-dashboard-demand-section-locally-assignment-3-d026-d027).
+4. **Where to find the rest.** Requirements and acceptance criteria:
+   [SPEC.md](SPEC.md); requirement-to-test mapping:
+   [Requirement coverage](#requirement-coverage); latest results:
+   [Current results](#current-results); manual checks:
+   [MANUAL_REVIEW.md](MANUAL_REVIEW.md); publication and its record:
+   [DEPLOYMENT.md](DEPLOYMENT.md); decisions:
+   [DECISIONS.md](DECISIONS.md); integration contracts:
+   [API.md](API.md); open items:
+   [Status of the delivery items](#status-of-the-delivery-items).
+
+The test evidence named `MedAsset_entrega\test-evidence\...` in this
+README is kept by the developer outside the repository; it is not part
+of the repository.
+
 ## Project documents
 
 | Document | Content |
@@ -65,9 +113,10 @@ to its databases.
 
 ### Version control
 
-The main branch of the repository is `assignment-3`: it holds Assignment 3,
-the version to evaluate and the one published on gnomo. The `main`
-branch holds an earlier state and is kept unchanged.
+The branch `assignment-3` contains the final version of Assignment 3. It
+is the branch to consider for the assessment and the version published
+on gnomo. The branch named `main` holds an earlier state of the project
+and is kept unchanged.
 
 Private configuration is excluded by [.gitignore](.gitignore).
 The ignore rules were verified with `git check-ignore`:

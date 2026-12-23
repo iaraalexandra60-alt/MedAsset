@@ -88,10 +88,11 @@ pump counts and the rest of the page (SPEC.md section 11.4; tested in
 can come from PharmaFlow while it is down; reports from MedAsset's own
 form are not affected.
 
-**Access to PharmaFlow:** the instructions to open PharmaFlow (address
-and accounts) belong to PharmaFlow's delivery documentation for the
-integration and are not part of this repository. To be confirmed with
-the PharmaFlow developer.
+**Access to PharmaFlow:** the PharmaFlow developer confirmed that the
+`assignment-3` branch of PharmaFlow is the default branch of its
+repository and that the academic report links directly to it. PharmaFlow's
+demonstration accounts are not part of this repository and were not
+checked by us.
 
 ## 6. Verification
 
@@ -100,6 +101,14 @@ the PharmaFlow developer.
   (DEVELOPMENT.md, "Current results").
 - Manual: MANUAL_REVIEW.md (Assignment 2 checks; Assignment 3 checks with
   simulated data and in production, P1 to P6).
+- End-to-end test of the integration, complete: a fault reported in
+  PharmaFlow on EQ-0001 created work order #11 in MedAsset; EQ-0001 was
+  unavailable during the maintenance; the intervention and the manager's
+  approval were completed in MedAsset; the PharmaFlow developer then
+  confirmed that EQ-0001 is available again in PharmaFlow (Ward equipment
+  panel: both ICU pumps available, "2 infusion pumps available in ICU").
+  Confirmation received on 2026-12-23; the last check was made by the
+  PharmaFlow developer, not by us (MANUAL_REVIEW.md, P6).
 - Publication: DEPLOYMENT.md, execution record (backups, restore
   rehearsals, migrations, official verification PASSED on 2026-12-21).
 
@@ -126,5 +135,3 @@ listed in the Git history of this file.
 - The demonstration passwords are kept as they are (DECISIONS.md D031).
 - PharmaFlow does not report Radiology (`RAD`): the dashboard shows
   "Not reported by PharmaFlow".
-- Pending: the PharmaFlow developer's confirmation that EQ-0001 is shown
-  as available again in PharmaFlow (MANUAL_REVIEW.md, P6).

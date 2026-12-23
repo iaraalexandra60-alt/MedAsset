@@ -1611,8 +1611,9 @@ database row in production was changed.
 - The dashboard showed 6 of 6 operational infusion pumps, then 5 of 6
   while EQ-0001 had the pending work order, and 6 of 6 after the
   approval; the dashboard was also checked on a phone.
-- Pending: the PharmaFlow developer's confirmation that EQ-0001 is shown
-  as available again in PharmaFlow.
+- Pending at that date: the PharmaFlow developer's confirmation that
+  EQ-0001 is shown as available again in PharmaFlow (received on
+  2026-12-23, see below).
 
 Recorded in MANUAL_REVIEW.md (P2 to P6). Nothing was changed by the
 agent in production.
@@ -1638,3 +1639,22 @@ outgoing_key_in_git_history: no
 Neither production key appears in the Git history. The count is one
 more than in the self-test (3431) because commit `f5def87` was made in
 between.
+
+### 2026-12-23 - End-to-end test completed (confirmation received from the PharmaFlow developer)
+
+Confirmation received on 2026-12-23. The check was made by the PharmaFlow
+developer, not by us; the exact time of the check was not given.
+
+- EQ-0001 is available again in PharmaFlow: the Ward equipment panel
+  shows both ICU infusion pumps available and the message
+  "2 infusion pumps available in ICU".
+- With the earlier steps (2026-12-21: report from PharmaFlow, work order
+  #11, EQ-0001 unavailable during the maintenance, intervention and
+  approval in MedAsset), the end-to-end test of the integration is
+  complete (MANUAL_REVIEW.md, P6 Done). The four integration features
+  are implemented, published and validated.
+- The PharmaFlow developer also confirmed that the `assignment-3` branch
+  of PharmaFlow is the default branch of its repository and that the
+  academic report links directly to it.
+
+Documentation only; nothing was run or changed in production.

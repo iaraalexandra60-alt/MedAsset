@@ -11,10 +11,11 @@ browser on `medasset_dev`; the agent did not perform manual checks.
 ## Status (Assignment 2: 2026-11-21; Assignment 3: 2026-12-21)
 
 Assignment 2: 32 checks, 32 Done (all reported by the developer).
-Assignment 3: D3–D5, P1–P5, X1, U1 and U2 Done (developer, manual); D2
-and D6 checked by automated tests only (not checked manually); U3–U6
-automated checks by the agent; P6 pending (confirmation by the
-PharmaFlow developer).
+Assignment 3: D3–D5, P1–P5, X1, U1 and U2 Done (developer, manual); P6
+Done (confirmed by the PharmaFlow developer; confirmation received on
+2026-12-23); D2 and D6 checked by automated tests only (not checked
+manually); U3–U6 automated checks by the agent. With P6, the end-to-end
+test of the integration is complete.
 
 - Done: G1–G4, S1–S3, N1, E1–E4, R1–R5, W1–W7, D1, A1–A6, M1.
 - G1, G2, G4, N1, E3, E4, R2 and W4 were Partial earlier on 2026-11-21 and
@@ -141,7 +142,7 @@ in production (P5).
 | P3 | Production, work order #11: the manager assigns, the technician starts and completes with corrective actions, a manager approves return to service | Assigned, In progress, Completed (awaiting approval), then approved; EQ-0001 Available after the approval | `MaintenanceWorkflowHttpTest`, `ExternalFaultReportHttpTest` (local) | 2026-12-21: full workflow completed. | Done (developer, manual, real data) |
 | P4 | Production, manager dashboard during P2 and P3 | Operational infusion pumps 6 of 6, then 5 of 6 while EQ-0001 has the pending work order, 6 of 6 after the approval | `DashboardDemandHttpTest`, `DemandSummaryTest` (local) | 2026-12-21: 6/6, then 5/6, then 6/6. | Done (developer, manual, real data) |
 | P5 | Production, manager dashboard on a phone | Readable without horizontal scrolling; demand table as stacked cards | None (layout) | 2026-12-21: checked successfully. | Done (developer, manual, real data) |
-| P6 | PharmaFlow, after P3 | EQ-0001 shown as available again in PharmaFlow | None (PharmaFlow side) | — | Pending (confirmation by the PharmaFlow developer) |
+| P6 | PharmaFlow, after P3 | EQ-0001 shown as available again in PharmaFlow | None (PharmaFlow side) | Confirmation received on 2026-12-23 from the PharmaFlow developer: EQ-0001 is available again in PharmaFlow; the Ward equipment panel shows both ICU infusion pumps available and "2 infusion pumps available in ICU". Checked by the PharmaFlow developer, not by us; the exact time of the check was not given. | Done (confirmed by the PharmaFlow developer) |
 
 ### External fault reporting (Assignment 3, local)
 

@@ -48,7 +48,9 @@ Full requirements, acceptance criteria and the permission matrix:
 | PharmaFlow shows the equipment of a department | Should have | PharmaFlow calls MedAsset `GET /api/v1/equipment` |
 | A fault reported in PharmaFlow creates a fault report and a work order in MedAsset | Should have | PharmaFlow calls MedAsset `POST /api/v1/fault-reports` |
 
-All four features are published. Each application authenticates the
+All four features are implemented, published and validated, including
+an end-to-end test in production (MANUAL_REVIEW.md, P1 to P6). Each
+application authenticates the
 other with its own API key (`X-API-Key`). If PharmaFlow is unavailable,
 MedAsset keeps working and shows "Not available" for the PharmaFlow
 figures. Contracts: [API.md](API.md); dependency during the assessment:
@@ -64,8 +66,9 @@ figures. Contracts: [API.md](API.md); dependency during the assessment:
    report, never in this repository.
 3. **What to look at:** [DELIVERY.md](DELIVERY.md), sections 4 (each
    integration feature), 5 (what depends on PharmaFlow) and 7 (screens).
-   Access to PharmaFlow is described in PharmaFlow's own delivery
-   documentation.
+   Access to PharmaFlow: its `assignment-3` branch is the default branch
+   of its repository, and the academic report links to it (confirmed by
+   the PharmaFlow developer).
 4. **Evidence:** automated results in [DEVELOPMENT.md](DEVELOPMENT.md) ("Current results",
    "Requirement coverage"); manual checks, including the checks in
    production, in [MANUAL_REVIEW.md](MANUAL_REVIEW.md); publication
@@ -170,7 +173,7 @@ in [MANUAL_REVIEW.md](MANUAL_REVIEW.md).
 | Assignment 2 publication | Done on 2026-11-21 (DEPLOYMENT.md, "Execution record") |
 | Assignment 3 publication | Done: migration 001 and the integration on 2026-12-17; migration 002 and `POST /api/v1/fault-reports` on 2026-12-21; official verification PASSED |
 | Real fault report from PharmaFlow | Done: work order #11 for EQ-0001; maintenance workflow completed in production (MANUAL_REVIEW.md, P2 to P5) |
-| EQ-0001 shown as available again in PharmaFlow | **Pending:** confirmation by the PharmaFlow developer (MANUAL_REVIEW.md, P6) |
+| End-to-end test (EQ-0001 available again in PharmaFlow) | Done: confirmed by the PharmaFlow developer (confirmation received on 2026-12-23; the check was made by the PharmaFlow developer, not by us) (MANUAL_REVIEW.md, P6) |
 
 Limitations:
 - The application is reachable only from the FEUP network or VPN.

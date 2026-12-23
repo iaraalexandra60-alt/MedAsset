@@ -12,7 +12,9 @@ that its Availability warning and Equipment panel are published with
 real MedAsset data, and that the MedAsset dashboard receives real
 PharmaFlow data. The first real fault report from PharmaFlow created
 work order #11 for EQ-0001 in production (reported by the MedAsset
-developer on 2026-12-21). See SPEC.md section 11 and DECISIONS.md D021
+developer on 2026-12-21); after its approval, the PharmaFlow developer
+confirmed that EQ-0001 is available again in PharmaFlow (confirmation
+received on 2026-12-23), which completes the end-to-end test. See SPEC.md section 11 and DECISIONS.md D021
 to D030.
 
 ## 1. Agreed decisions
@@ -324,9 +326,10 @@ code MedAsset does not know, not added to the table.
 4. Resolved on 2026-12-21: the contract of `POST /api/v1/fault-reports`
    (section 7, D030); the first real report created work order #11 in
    production.
-5. Open: confirmation by the PharmaFlow developer that EQ-0001 is shown
-   as available again in PharmaFlow after work order #11 was approved
-   (MANUAL_REVIEW.md, P6).
+5. Resolved (confirmation received on 2026-12-23): the PharmaFlow
+   developer confirmed that EQ-0001 is shown as available again in
+   PharmaFlow after work order #11 was approved; the end-to-end test is
+   complete (MANUAL_REVIEW.md, P6).
 
 ## 7. Agreed contract: `POST /api/v1/fault-reports` (MedAsset, D028 to D030)
 
